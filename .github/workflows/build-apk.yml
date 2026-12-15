@@ -3,6 +3,10 @@ name: Build Android APK
 on:
   workflow_dispatch:
 
+env:
+  EXPO_NO_TELEMETRY: "1"
+  CI: "1"
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -10,6 +14,14 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      # FIX 1: Node PEHLE setup hota hai. Pehle "Ensure lock file" step Node setup se
+      # pehle chal raha tha, yani runner ka default Node use ho raha tha - wohi
+      # mismatch aage npm install ko tod sakta tha.
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
 
       # Safety net: agar package-lock.json repo mein nahi hai to yahin bana do.
       - name: Ensure lock file exists
@@ -20,11 +32,6 @@ jobs:
           else
             echo "package-lock.json maujood hai."
           fi
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
 
       # --legacy-peer-deps: expo-router aur react-native-drawer-layout ke peer
       # versions aapas mein match nahi karte, is liye npm ka strict check hata rahe hain.
@@ -37,52 +44,72 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # GitHub ke ubuntu-latest runner par Android SDK PEHLE SE installed hota hai.
-      # android-actions/setup-android@v3 yahin fail ho raha tha, is liye woh action
-      # hata diya. Ab pehle preinstalled SDK dhoondte hain, aur agar na mile to
-      # commandline-tools khud install kar lete hain.
+      # FIX 2: android-actions/setup-android@v3 hata diya (wohi fail ho raha tha).
+      # FIX 3: `set -e` bhi hata diya - pehle koi bhi chhoti probe command fail hoti
+      #        to poora step mar jata tha. Ab sirf tab fail hoga jab SDK waqai na mile.
+      # GitHub ke ubuntu-latest runner par Android SDK PEHLE SE hota hai.
       - name: Use Android SDK
         run: |
-          set -e
+          SDK=""
 
-          if [ -z "$ANDROID_HOME" ] && [ -z "$ANDROID_SDK_ROOT" ]; then
-            echo "ANDROID_HOME set nahi hai - preinstalled SDK dhoond rahe hain..."
+          # 1) Jo runner ne khud diya hai
+          if [ -n "$ANDROID_HOME" ] && [ -d "$ANDROID_HOME" ]; then
+            SDK="$ANDROID_HOME"
+          elif [ -n "$ANDROID_SDK_ROOT" ] && [ -d "$ANDROID_SDK_ROOT" ]; then
+            SDK="$ANDROID_SDK_ROOT"
+          fi
+
+          # 2) Mashhoor preinstalled jagah
+          if [ -z "$SDK" ]; then
             for d in /usr/local/lib/android/sdk "$HOME/Android/Sdk" /opt/android-sdk; do
-              if [ -d "$d" ]; then
-                export ANDROID_HOME="$d"
-                echo "SDK mil gaya: $d"
-                break
-              fi
+              if [ -d "$d" ]; then SDK="$d"; break; fi
             done
           fi
 
-          if [ -z "$ANDROID_HOME" ]; then
+          # 3) Kuch na mile to commandline-tools khud install karo
+          if [ -z "$SDK" ]; then
             echo "Preinstalled SDK nahi mila - commandline-tools install kar rahe hain..."
-            mkdir -p "$HOME/android-sdk/cmdline-tools"
-            cd "$HOME/android-sdk/cmdline-tools"
-            curl -fsSL -o tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
-            unzip -q tools.zip
-            mv cmdline-tools latest
-            export ANDROID_HOME="$HOME/android-sdk"
-            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+            SDK="$HOME/android-sdk"
+            mkdir -p "$SDK/cmdline-tools"
+            curl -fsSL -o /tmp/tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q -o /tmp/tools.zip -d "$SDK/cmdline-tools"
+            rm -rf "$SDK/cmdline-tools/latest"
+            mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest"
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0" || true
           fi
 
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          ls "$ANDROID_HOME"
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+            echo "::error::Android SDK kahin nahi mila."
+            exit 1
+          fi
+
+          echo "Android SDK: $SDK"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          ls "$SDK" || true
+
+      # FIX 4: prebuild se pehle app.json dikha dete hain, taake agar package name
+      # ya icon ka rasta ghalat ho to log mein foran nazar aa jaye.
+      - name: Show app config
+        run: |
+          echo "----- app.json -----"
+          cat app.json || echo "app.json nahi mila!"
+          echo "----- icon check -----"
+          ls -l assets/images/icon.png || echo "assets/images/icon.png NAHI MILA"
 
       - name: Generate native Android project
-        run: npx expo prebuild --platform android --no-install
+        run: npx expo prebuild --platform android --no-install --clean
 
+      # FIX 5: --stacktrace aur zyada memory - agar Gradle fail ho to asli wajah
+      # poori tarah log mein aayegi (pehle sirf "Execution failed" dikhta tha).
       - name: Build release APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -90,4 +117,3 @@ jobs:
           name: rooh-voice-chat-apk
           path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-
