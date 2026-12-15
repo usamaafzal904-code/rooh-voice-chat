@@ -11,6 +11,18 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      # Safety net: agar package-lock.json repo mein nahi hai to yahin bana do.
+      # Isse setup-node ka "Dependencies lock file is not found" error kabhi nahi aayega.
+      - name: Ensure lock file exists
+        run: |
+          if [ ! -f package-lock.json ]; then
+            echo "package-lock.json nahi mili - bana rahe hain..."
+            npm install --package-lock-only --no-audit --no-fund
+          else
+            echo "package-lock.json maujood hai."
+          fi
+
+      # NOTE: cache ka option jaan bujh kar nahi diya - wohi lock file ka error deta hai.
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
