@@ -1,19 +1,29 @@
 name: Build Android APK
 
 # ============================================================
-# WORKFLOW VERSION: v13
-# v13 ka asal fix: v12 mein ASAL ERROR LINES app.json ke print ke
-# upar aa rahi thin, is liye phone par log ka bottom khulte hi
-# sirf app.json dikhta tha. Ab app.json/package.json PEHLE print
-# hote hain aur ASAL ERROR LINES sab se AAKHIR mein - exit se
-# theek pehle. Iske saath aakhri error line ::error:: annotation
-# mein bhi jaati hai (wo GitHub upar dikhata hai).
-# Agar log mein "WORKFLOW VERSION: v13" na dikhe to matlab
+# WORKFLOW VERSION: v14
+# v14 ka asal fix: "Run workflow" button gayab hone ki sab se bari
+# wajah yeh hoti hai ke workflow file default branch (main/master)
+# par na ho, ya file ka naam .github/workflows/ ke andar ghalat ho.
+# Is liye v14 mein DONO trigger hain:
+#   - workflow_dispatch : "Run workflow" button ke liye
+#   - push              : file commit hote hi build KHUD chal jaye,
+#                         button ki zaroorat hi na pade
+# push trigger sirf tab chalta hai jab .github/workflows/build-apk.yml
+# khud badle - yani jab aap yeh file save/commit karenge, build
+# turant shuru ho jayega.
+# Agar log mein "WORKFLOW VERSION: v14" na dikhe to matlab
 # yeh file GitHub par lagai hi nahi gayi.
 # ============================================================
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - '.github/workflows/build-apk.yml'
 
 env:
   EXPO_NO_TELEMETRY: "1"
@@ -35,9 +45,9 @@ jobs:
         env:
           TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
-          echo "::group::WORKFLOW VERSION v13 - detect"
+          echo "::group::WORKFLOW VERSION v14 - detect"
           set -x
-          echo "WORKFLOW VERSION: v13"
+          echo "WORKFLOW VERSION: v14"
           if [ -n "$TOKEN" ]; then
             echo "has_token=true" >> "$GITHUB_OUTPUT"
             echo "EXPO_TOKEN mil gaya -> EAS cloud build chalega."
@@ -71,7 +81,7 @@ jobs:
           # Group jaan boojh kar nahi lagaya - group band rehta hai aur config
           # chhup jati hai. Ab app.json hamesha log mein khula nazar aayega.
           set -x
-          echo "WORKFLOW VERSION: v13"
+          echo "WORKFLOW VERSION: v14"
           FOUND=""
           for f in app.json app.config.js app.config.ts app.config.mjs app.config.cjs; do
             if [ -f "$f" ]; then
@@ -198,9 +208,9 @@ jobs:
 
       - name: Ensure lock file exists
         run: |
-          echo "::group::WORKFLOW VERSION v13 - lock file"
+          echo "::group::WORKFLOW VERSION v14 - lock file"
           set -x
-          echo "WORKFLOW VERSION: v13"
+          echo "WORKFLOW VERSION: v14"
           if [ ! -f package-lock.json ]; then
             echo "package-lock.json nahi mili - bana rahe hain..."
             npm install --package-lock-only --legacy-peer-deps --no-audit --no-fund
@@ -437,7 +447,7 @@ jobs:
           ls -la | head -40
           echo "::endgroup::"
 
-       - name: Generate native Android project
+      - name: Generate native Android project
         run: |
           set -x
           set +e
@@ -610,7 +620,7 @@ jobs:
         run: |
           echo "::group::Summary"
           set -x
-          echo "WORKFLOW VERSION: v13"
+          echo "WORKFLOW VERSION: v14"
           cat /tmp/apk_kind 2>/dev/null || echo "APK kind maloom nahi"
           find android/app/build/outputs/apk -name "*.apk" -type f 2>/dev/null || echo "koi APK nahi mila"
           echo "::endgroup::"
@@ -624,4 +634,3 @@ jobs:
             grep -ihE 'error|✖|failed|invalid|not allowed|must be|PluginError' /tmp/prebuild_*.log 2>/dev/null | grep -v '^[[:space:]]*$' | tail -12 || true
             echo "########## SUMMARY KHATAM ##########"
           fi
-          
