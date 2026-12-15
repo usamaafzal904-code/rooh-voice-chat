@@ -1,5 +1,12 @@
 name: Build Android APK
 
+# ============================================================
+# WORKFLOW VERSION: v8
+# Is file mein sab se pehle "WORKFLOW VERSION: v8" print hota hai.
+# Agar Actions ke log mein v8 na dikhe to matlab yeh file GitHub
+# par lagai hi nahi gayi - purani file chal rahi hai.
+# ============================================================
+
 on:
   workflow_dispatch:
 
@@ -9,7 +16,174 @@ env:
   GRADLE_OPTS: "-Dorg.gradle.daemon=false"
 
 jobs:
-  build:
+  # ----------------------------------------------------------
+  # JOB 0: Dekho ke EXPO_TOKEN mojood hai ya nahi.
+  # Token ho to EAS cloud build (prebuild/Gradle bilkul nahi).
+  # Token na ho to local build (fallback).
+  # ----------------------------------------------------------
+  detect:
+    name: Detect build mode
+    runs-on: ubuntu-latest
+    outputs:
+      has_token: ${{ steps.check.outputs.has_token }}
+    steps:
+      - name: Check EXPO_TOKEN
+        id: check
+        env:
+          TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          echo "::group::WORKFLOW VERSION v8 - detect"
+          set -x
+          echo "WORKFLOW VERSION: v8"
+          if [ -n "$TOKEN" ]; then
+            echo "has_token=true" >> "$GITHUB_OUTPUT"
+            echo "EXPO_TOKEN mil gaya -> EAS cloud build chalega (prebuild/Gradle nahi)."
+          else
+            echo "has_token=false" >> "$GITHUB_OUTPUT"
+            echo "EXPO_TOKEN nahi hai -> local build chalega (fallback)."
+          fi
+          echo "::endgroup::"
+
+  # ----------------------------------------------------------
+  # JOB 1: EAS CLOUD BUILD
+  # Yeh Expo ka ready-made build system hai. Android SDK,
+  # prebuild, Gradle - kuch bhi local nahi chalta. Expo ke
+  # server APK bana kar download link dete hain.
+  # ----------------------------------------------------------
+  eas-build:
+    name: EAS cloud build (no prebuild, no Gradle)
+    needs: detect
+    if: needs.detect.outputs.has_token == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Show app config
+        run: |
+          echo "::group::WORKFLOW VERSION v8 - app config"
+          set -x
+          echo "WORKFLOW VERSION: v8"
+          FOUND=""
+          for f in app.json app.config.js app.config.ts app.config.mjs app.config.cjs; do
+            if [ -f "$f" ]; then
+              echo "----- $f MILA -----"
+              cat "$f"
+              FOUND="$f"
+            fi
+          done
+          if [ -z "$FOUND" ]; then
+            echo "::error::app.json / app.config.js / app.config.ts - koi bhi nahi mila."
+            exit 1
+          fi
+          echo "Use ho rahi config: $FOUND"
+          echo "::endgroup::"
+
+      - name: Ensure eas.json
+        run: |
+          echo "::group::Ensure eas.json"
+          set -x
+          if [ ! -f eas.json ]; then
+            echo "eas.json nahi tha - bana rahe hain (preview profile = APK)."
+            cat > eas.json <<'JSON'
+          {
+            "cli": { "version": ">= 5.0.0", "appVersionSource": "remote" },
+            "build": {
+              "preview": {
+                "distribution": "internal",
+                "android": { "buildType": "apk" }
+              },
+              "production": {
+                "android": { "buildType": "app-bundle" }
+              }
+            }
+          }
+          JSON
+          else
+            echo "eas.json pehle se maujood hai:"
+            cat eas.json
+          fi
+          echo "::endgroup::"
+
+      - name: Install dependencies
+        run: |
+          echo "::group::npm install"
+          set -x
+          if [ -f package-lock.json ]; then
+            npm ci --legacy-peer-deps --no-audit --no-fund || npm install --legacy-peer-deps --no-audit --no-fund
+          else
+            npm install --legacy-peer-deps --no-audit --no-fund
+          fi
+          echo "::endgroup::"
+
+      - name: EAS build (cloud)
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          echo "::group::EAS build"
+          set -x
+          set +e
+          npx --yes eas-cli@latest build \
+            --platform android \
+            --profile preview \
+            --non-interactive \
+            --wait \
+            --json > /tmp/eas.json 2> /tmp/eas.err
+          RC=$?
+          echo "eas exit code: $RC"
+          echo "----- eas stderr -----"
+          cat /tmp/eas.err || true
+          echo "----- eas stdout (pehli 80 lines) -----"
+          head -80 /tmp/eas.json || true
+          echo "::endgroup::"
+          if [ $RC -ne 0 ]; then
+            echo "::error::EAS build fail hua. Upar ka log dekhein."
+            exit 1
+          fi
+
+      - name: Download APK
+        run: |
+          echo "::group::Download APK"
+          set -x
+          node -e '
+          const fs=require("fs");
+          let t=fs.readFileSync("/tmp/eas.json","utf8");
+          const i=t.indexOf("["); const j=t.lastIndexOf("]");
+          if(i<0||j<0){ console.error("JSON nahi mila"); process.exit(1); }
+          const d=JSON.parse(t.slice(i,j+1));
+          const b=Array.isArray(d)?d[0]:d;
+          if(!b.artifacts||!b.artifacts.buildUrl){ console.error("buildUrl nahi mila"); process.exit(1); }
+          console.log(b.artifacts.buildUrl);
+          ' > /tmp/apk_url.txt
+          cat /tmp/apk_url.txt
+          URL=$(cat /tmp/apk_url.txt)
+          mkdir -p out
+          curl -fsSL -o out/app-release.apk "$URL"
+          ls -lh out/
+          echo "::endgroup::"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: rooh-voice-chat-apk
+          path: out/*.apk
+          if-no-files-found: error
+
+  # ----------------------------------------------------------
+  # JOB 2: LOCAL BUILD (fallback)
+  # Chalta hai jab EXPO_TOKEN na ho, ya EAS fail ho jaye.
+  # ----------------------------------------------------------
+  local-build:
+    name: Local build (prebuild + Gradle)
+    needs: [detect, eas-build]
+    if: always() && (needs.detect.outputs.has_token != 'true' || needs.eas-build.result != 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -24,8 +198,9 @@ jobs:
 
       - name: Ensure lock file exists
         run: |
-          echo "::group::Ensure lock file"
+          echo "::group::WORKFLOW VERSION v8 - lock file"
           set -x
+          echo "WORKFLOW VERSION: v8"
           if [ ! -f package-lock.json ]; then
             echo "package-lock.json nahi mili - bana rahe hain..."
             npm install --package-lock-only --legacy-peer-deps --no-audit --no-fund
@@ -91,7 +266,6 @@ jobs:
           ls "$SDK" || true
           echo "::endgroup::"
 
-      # app.json / app.config.js / app.config.ts - teeno check, jo mile wohi use ho.
       - name: Show app config
         run: |
           echo "::group::App config check"
@@ -115,7 +289,6 @@ jobs:
           ls -l assets/images/icon.png || echo "::warning::assets/images/icon.png NAHI MILA"
           echo "::endgroup::"
 
-      # package.json mein expo dependency na ho to add kar do.
       - name: Ensure expo dependency
         run: |
           echo "::group::Ensure expo dependency"
@@ -128,7 +301,6 @@ jobs:
           fi
           echo "::endgroup::"
 
-      # expo CLI na mile to khud install kar le - fail na ho.
       - name: Verify expo CLI
         run: |
           echo "::group::Verify expo CLI"
@@ -158,7 +330,6 @@ jobs:
           fi
           echo "::endgroup::"
 
-      # android/ pehle se ho to prebuild skip ho jata hai - is liye saaf karo.
       - name: Clean android folder
         run: |
           echo "::group::Clean android folder"
@@ -172,9 +343,6 @@ jobs:
           ls -la | head -40
           echo "::endgroup::"
 
-      # ASLI FIX: v6 mein `npx --no-install` use hua tha. npm 10 mein yeh flag
-      # kaam nahi karta - is liye command shuru hote hi 2 second mein mar jati thi.
-      # Ab seedha binary chalate hain, aur 4 strategies try karte hain.
       - name: Generate native Android project
         run: |
           set -x
@@ -209,15 +377,23 @@ jobs:
           fi
 
           if [ $RC -ne 0 ]; then
+            echo "::group::global expo install"
+            npm install -g expo --no-audit --no-fund || true
+            echo "::endgroup::"
+            try_prebuild global expo prebuild --platform android --clean
+            RC=$?
+          fi
+
+          if [ $RC -ne 0 ]; then
             try_prebuild npxlocal npx expo prebuild --platform android --clean
             RC=$?
           fi
 
           if [ $RC -ne 0 ]; then
-            echo "::error::Saari 4 prebuild koshishen fail ho gayin. Neeche har koshish ka log hai."
+            echo "::error::Saari prebuild koshishen fail ho gayin. Neeche har koshish ka log hai."
             for f in /tmp/prebuild_*.log; do
               echo "===== $f ====="
-              tail -60 "$f" || true
+              tail -80 "$f" || true
             done
             exit 1
           fi
@@ -287,6 +463,7 @@ jobs:
         run: |
           echo "::group::Summary"
           set -x
+          echo "WORKFLOW VERSION: v8"
           cat /tmp/apk_kind 2>/dev/null || echo "APK kind maloom nahi"
           find android/app/build/outputs/apk -name "*.apk" -type f 2>/dev/null || echo "koi APK nahi mila"
           echo "::endgroup::"
