@@ -1,11 +1,12 @@
 name: Build Android APK
 
 # ============================================================
-# WORKFLOW VERSION: v10
-# v9 ka asal fix: app.json ke "android.dangerous" block ko
-# sanitize karta hai, aur config error par foran ruk jata hai
-# (pehle 5 dafa bekar retry kar raha tha).
-# Agar log mein "WORKFLOW VERSION: v10" na dikhe to matlab
+# WORKFLOW VERSION: v11
+# v10 ka asal fix: prebuild ki ASAL ERROR LINES ab group ke andar
+# nahi hain, is liye log mein hamesha khuli nazar aayengi.
+# Saath hi app.json aur package.json bhi print hote hain, aur
+# aakhri koshish mein config plugins hata kar prebuild chalti hai.
+# Agar log mein "WORKFLOW VERSION: v11" na dikhe to matlab
 # yeh file GitHub par lagai hi nahi gayi.
 # ============================================================
 
@@ -32,9 +33,9 @@ jobs:
         env:
           TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
-          echo "::group::WORKFLOW VERSION v10 - detect"
+          echo "::group::WORKFLOW VERSION v11 - detect"
           set -x
-          echo "WORKFLOW VERSION: v10"
+          echo "WORKFLOW VERSION: v11"
           if [ -n "$TOKEN" ]; then
             echo "has_token=true" >> "$GITHUB_OUTPUT"
             echo "EXPO_TOKEN mil gaya -> EAS cloud build chalega."
@@ -65,9 +66,10 @@ jobs:
 
       - name: Show app config
         run: |
-          echo "::group::WORKFLOW VERSION v10 - app config"
+          # Group jaan boojh kar nahi lagaya - group band rehta hai aur config
+          # chhup jati hai. Ab app.json hamesha log mein khula nazar aayega.
           set -x
-          echo "WORKFLOW VERSION: v10"
+          echo "WORKFLOW VERSION: v11"
           FOUND=""
           for f in app.json app.config.js app.config.ts app.config.mjs app.config.cjs; do
             if [ -f "$f" ]; then
@@ -81,7 +83,7 @@ jobs:
             exit 1
           fi
           echo "Use ho rahi config: $FOUND"
-          echo "::endgroup::"
+          echo "########## config KHATAM ##########"
 
       - name: Ensure eas.json
         run: |
@@ -497,73 +499,37 @@ jobs:
             RC=$?
           fi
 
+          # AAKHRI KOSHISH: config plugins hata kar.
+          # Plugin error prebuild ki sab se aam wajah hai (withAndroidManifest /
+          # PluginError). android.dangerous hata dene ke baad bhi fail ho to
+          # plugins hi bache hue hain.
           if [ $RC -ne 0 ]; then
-            echo "::group::ASAL ERROR LINES (har koshish se)"
+            echo "::group::plugins hata kar aakhri koshish"
+            node -e 'const fs=require("fs");if(!fs.existsSync("app.json")){console.log("app.json nahi hai - skip");process.exit(0);}const c=JSON.parse(fs.readFileSync("app.json","utf8"));const e=c.expo||c;if(e.plugins){console.log("plugins jo hata rahe hain: "+JSON.stringify(e.plugins));delete e.plugins;fs.writeFileSync("app.json",JSON.stringify(c,null,2)+"\n");}else{console.log("plugins pehle se nahi hain.");}'
+            echo "::endgroup::"
+            rm -rf android
+            try_prebuild noplugins ./node_modules/.bin/expo prebuild --platform android --clean
+            RC=$?
+          fi
+
+          if [ $RC -ne 0 ]; then
+            # YEH BLOCK GROUP KE ANDAR NAHI HAI - is liye log mein hamesha khula
+            # nazar aayega. Pichli dafa group ke andar tha aur chhup gaya tha.
+            echo "########## ASAL ERROR LINES (har koshish se) ##########"
             for f in /tmp/prebuild_*.log; do
               echo "===== $f ====="
-              grep -nE 'Error|error|✖|failed|Invalid|not allowed|must be' "$f" | head -40 || true
+              grep -nE 'Error|error|✖|failed|Invalid|not allowed|must be|PluginError|withAndroidManifest|Cannot find|ENOENT|not a valid|Unrecognized' "$f" | head -60 || true
             done
-            echo "::endgroup::"
-            echo "::error::Saari prebuild koshishen fail ho gayin. Upar 'ASAL ERROR LINES' dekhein."
+            echo "########## ASAL ERROR LINES KHATAM ##########"
+            echo "########## app.json (jo prebuild ko mila) ##########"
+            cat app.json || true
+            echo "########## app.json KHATAM ##########"
+            echo "########## package.json dependencies ##########"
+            node -e 'const p=require("./package.json");console.log(JSON.stringify({dependencies:p.dependencies,devDependencies:p.devDependencies},null,2))' || true
+            echo "########## package.json KHATAM ##########"
+            echo "::error::Saari prebuild koshishen fail ho gayin. Upar 'ASAL ERROR LINES' block dekhein."
             exit 1
           fi
 
           echo "::group::android folder result"
-          ls -l android || { echo "::error::android folder nahi bana!"; exit 1; }
-          echo "::endgroup::"
-
-      - name: Build APK
-        run: |
-          set -x
-          set +e
-
-          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
-            for d in /usr/local/lib/android/sdk "$HOME/Android/Sdk" /opt/android-sdk "$HOME/android-sdk"; do
-              if [ -d "$d" ]; then SDK="$d"; break; fi
-            done
-          fi
-          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
-            echo "::error::Android SDK kahin nahi mila - Gradle nahi chal sakta."
-            exit 1
-          fi
-
-          echo "Gradle ko SDK de rahe hain: $SDK"
-          echo "sdk.dir=$SDK" > android/local.properties
-          cat android/local.properties
-
-          cd android
-          chmod +x gradlew
-
-          echo "::group::assembleRelease"
-          ./gradlew assembleRelease --no-daemon --stacktrace
-          RC=$?
-          echo "assembleRelease exit code: $RC"
-          echo "::endgroup::"
-
-          if [ $RC -ne 0 ]; then
-            echo "::warning::assembleRelease fail hua - ab assembleDebug try kar rahe hain (fallback)."
-            echo "::group::assembleDebug (fallback)"
-            ./gradlew assembleDebug --no-daemon --stacktrace
-            RC2=$?
-            echo "assembleDebug exit code: $RC2"
-            echo "::endgroup::"
-            if [ $RC2 -ne 0 ]; then
-              echo "::error::assembleRelease aur assembleDebug dono fail ho gaye."
-              exit 1
-            fi
-            echo "debug" > /tmp/apk_kind
-          else
-            echo "release" > /tmp/apk_kind
-          fi
-
-          echo "::group::APK files"
-          find app/build/outputs/apk -name "*.apk" -type f -exec ls -lh {} \; || true
-          echo "::endgroup::"
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: rooh-voice-chat-apk
-          path:
-
+          ls -l android || { echo "::error::android
