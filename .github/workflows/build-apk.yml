@@ -1,12 +1,14 @@
 name: Build Android APK
 
 # ============================================================
-# WORKFLOW VERSION: v11
-# v10 ka asal fix: prebuild ki ASAL ERROR LINES ab group ke andar
-# nahi hain, is liye log mein hamesha khuli nazar aayengi.
-# Saath hi app.json aur package.json bhi print hote hain, aur
-# aakhri koshish mein config plugins hata kar prebuild chalti hai.
-# Agar log mein "WORKFLOW VERSION: v11" na dikhe to matlab
+# WORKFLOW VERSION: v13
+# v13 ka asal fix: v12 mein ASAL ERROR LINES app.json ke print ke
+# upar aa rahi thin, is liye phone par log ka bottom khulte hi
+# sirf app.json dikhta tha. Ab app.json/package.json PEHLE print
+# hote hain aur ASAL ERROR LINES sab se AAKHIR mein - exit se
+# theek pehle. Iske saath aakhri error line ::error:: annotation
+# mein bhi jaati hai (wo GitHub upar dikhata hai).
+# Agar log mein "WORKFLOW VERSION: v13" na dikhe to matlab
 # yeh file GitHub par lagai hi nahi gayi.
 # ============================================================
 
@@ -33,9 +35,9 @@ jobs:
         env:
           TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
-          echo "::group::WORKFLOW VERSION v11 - detect"
+          echo "::group::WORKFLOW VERSION v13 - detect"
           set -x
-          echo "WORKFLOW VERSION: v11"
+          echo "WORKFLOW VERSION: v13"
           if [ -n "$TOKEN" ]; then
             echo "has_token=true" >> "$GITHUB_OUTPUT"
             echo "EXPO_TOKEN mil gaya -> EAS cloud build chalega."
@@ -69,7 +71,7 @@ jobs:
           # Group jaan boojh kar nahi lagaya - group band rehta hai aur config
           # chhup jati hai. Ab app.json hamesha log mein khula nazar aayega.
           set -x
-          echo "WORKFLOW VERSION: v11"
+          echo "WORKFLOW VERSION: v13"
           FOUND=""
           for f in app.json app.config.js app.config.ts app.config.mjs app.config.cjs; do
             if [ -f "$f" ]; then
@@ -196,9 +198,9 @@ jobs:
 
       - name: Ensure lock file exists
         run: |
-          echo "::group::WORKFLOW VERSION v10 - lock file"
+          echo "::group::WORKFLOW VERSION v13 - lock file"
           set -x
-          echo "WORKFLOW VERSION: v10"
+          echo "WORKFLOW VERSION: v13"
           if [ ! -f package-lock.json ]; then
             echo "package-lock.json nahi mili - bana rahe hain..."
             npm install --package-lock-only --legacy-peer-deps --no-audit --no-fund
@@ -435,7 +437,7 @@ jobs:
           ls -la | head -40
           echo "::endgroup::"
 
-      - name: Generate native Android project
+       - name: Generate native Android project
         run: |
           set -x
           set +e
@@ -513,21 +515,33 @@ jobs:
           fi
 
           if [ $RC -ne 0 ]; then
-            # YEH BLOCK GROUP KE ANDAR NAHI HAI - is liye log mein hamesha khula
-            # nazar aayega. Pichli dafa group ke andar tha aur chhup gaya tha.
-            echo "########## ASAL ERROR LINES (har koshish se) ##########"
-            for f in /tmp/prebuild_*.log; do
-              echo "===== $f ====="
-              grep -nE 'Error|error|✖|failed|Invalid|not allowed|must be|PluginError|withAndroidManifest|Cannot find|ENOENT|not a valid|Unrecognized' "$f" | head -60 || true
-            done
-            echo "########## ASAL ERROR LINES KHATAM ##########"
+            # TARTEEB AHEM HAI: log ka bottom phone par khulte hi dikhta
+            # hai. Pichli dafa ASAL ERROR LINES upar thi aur app.json ka
+            # lamba print usay screen se bahar dhakel deta tha. Is liye
+            # ab context PEHLE, aur asal error lines SAB SE AAKHIR mein.
             echo "########## app.json (jo prebuild ko mila) ##########"
             cat app.json || true
             echo "########## app.json KHATAM ##########"
             echo "########## package.json dependencies ##########"
             node -e 'const p=require("./package.json");console.log(JSON.stringify({dependencies:p.dependencies,devDependencies:p.devDependencies},null,2))' || true
             echo "########## package.json KHATAM ##########"
-            echo "::error::Saari prebuild koshishen fail ho gayin. Upar 'ASAL ERROR LINES' block dekhein."
+
+            echo "########## ASAL ERROR LINES (har koshish se) ##########"
+            for f in /tmp/prebuild_*.log; do
+              echo "===== $f ====="
+              grep -inE 'error|✖|failed|Invalid|not allowed|must be|PluginError|withAndroidManifest|Cannot find|ENOENT|not a valid|Unrecognized|unknown|deprecated' "$f" | tail -25 || true
+            done
+            echo "########## ASAL ERROR LINES KHATAM ##########"
+
+            echo "########## AAKHRI KOSHISH KA POORA TAIL ##########"
+            tail -40 /tmp/prebuild_noplugins.log 2>/dev/null || tail -40 /tmp/prebuild_direct.log 2>/dev/null || true
+            echo "########## TAIL KHATAM ##########"
+
+            # Aakhri error line ko ::error:: mein bhejo - GitHub isay
+            # log ke sab se upar annotation ki tarah dikhata hai.
+            LAST_ERR=$(grep -ihE 'error|✖|failed|invalid|not allowed|must be' /tmp/prebuild_*.log 2>/dev/null | grep -v '^[[:space:]]*$' | tail -1 | cut -c1-220)
+            if [ -z "$LAST_ERR" ]; then LAST_ERR="(koi error line nahi mili - neeche tail dekhein)"; fi
+            echo "::error::Prebuild fail. Aakhri error line: $LAST_ERR"
             exit 1
           fi
 
@@ -596,7 +610,17 @@ jobs:
         run: |
           echo "::group::Summary"
           set -x
-          echo "WORKFLOW VERSION: v12"
+          echo "WORKFLOW VERSION: v13"
           cat /tmp/apk_kind 2>/dev/null || echo "APK kind maloom nahi"
           find android/app/build/outputs/apk -name "*.apk" -type f 2>/dev/null || echo "koi APK nahi mila"
           echo "::endgroup::"
+
+          # Summary hamesha chalta hai aur log ka SAB SE AAKHIR step hota
+          # hai. Is liye asal error line yahan bhi dikhati hai - phone par
+          # log kholte hi yeh sab se pehle nazar aayega (upar scroll ki
+          # zaroorat nahi).
+          if ls /tmp/prebuild_*.log >/dev/null 2>&1 && [ ! -d android/app ]; then
+            echo "########## SUMMARY: ASAL ERROR LINE (sab se aakhir) ##########"
+            grep -ihE 'error|✖|failed|invalid|not allowed|must be|PluginError' /tmp/prebuild_*.log 2>/dev/null | grep -v '^[[:space:]]*$' | tail -12 || true
+            echo "########## SUMMARY KHATAM ##########"
+          fi
