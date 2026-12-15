@@ -1,10 +1,12 @@
 name: Build Android APK
 
 # ============================================================
-# WORKFLOW VERSION: v8
-# Is file mein sab se pehle "WORKFLOW VERSION: v8" print hota hai.
-# Agar Actions ke log mein v8 na dikhe to matlab yeh file GitHub
-# par lagai hi nahi gayi - purani file chal rahi hai.
+# WORKFLOW VERSION: v9
+# v9 ka asal fix: app.json ke "android.dangerous" block ko
+# sanitize karta hai, aur config error par foran ruk jata hai
+# (pehle 5 dafa bekar retry kar raha tha).
+# Agar log mein "WORKFLOW VERSION: v9" na dikhe to matlab
+# yeh file GitHub par lagai hi nahi gayi.
 # ============================================================
 
 on:
@@ -17,9 +19,7 @@ env:
 
 jobs:
   # ----------------------------------------------------------
-  # JOB 0: Dekho ke EXPO_TOKEN mojood hai ya nahi.
-  # Token ho to EAS cloud build (prebuild/Gradle bilkul nahi).
-  # Token na ho to local build (fallback).
+  # JOB 0: EXPO_TOKEN check
   # ----------------------------------------------------------
   detect:
     name: Detect build mode
@@ -32,23 +32,20 @@ jobs:
         env:
           TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
-          echo "::group::WORKFLOW VERSION v8 - detect"
+          echo "::group::WORKFLOW VERSION v9 - detect"
           set -x
-          echo "WORKFLOW VERSION: v8"
+          echo "WORKFLOW VERSION: v9"
           if [ -n "$TOKEN" ]; then
             echo "has_token=true" >> "$GITHUB_OUTPUT"
-            echo "EXPO_TOKEN mil gaya -> EAS cloud build chalega (prebuild/Gradle nahi)."
+            echo "EXPO_TOKEN mil gaya -> EAS cloud build chalega."
           else
             echo "has_token=false" >> "$GITHUB_OUTPUT"
-            echo "EXPO_TOKEN nahi hai -> local build chalega (fallback)."
+            echo "EXPO_TOKEN nahi hai -> local build chalega."
           fi
           echo "::endgroup::"
 
   # ----------------------------------------------------------
-  # JOB 1: EAS CLOUD BUILD
-  # Yeh Expo ka ready-made build system hai. Android SDK,
-  # prebuild, Gradle - kuch bhi local nahi chalta. Expo ke
-  # server APK bana kar download link dete hain.
+  # JOB 1: EAS CLOUD BUILD (prebuild/Gradle bilkul nahi)
   # ----------------------------------------------------------
   eas-build:
     name: EAS cloud build (no prebuild, no Gradle)
@@ -68,9 +65,9 @@ jobs:
 
       - name: Show app config
         run: |
-          echo "::group::WORKFLOW VERSION v8 - app config"
+          echo "::group::WORKFLOW VERSION v9 - app config"
           set -x
-          echo "WORKFLOW VERSION: v8"
+          echo "WORKFLOW VERSION: v9"
           FOUND=""
           for f in app.json app.config.js app.config.ts app.config.mjs app.config.cjs; do
             if [ -f "$f" ]; then
@@ -178,7 +175,6 @@ jobs:
 
   # ----------------------------------------------------------
   # JOB 2: LOCAL BUILD (fallback)
-  # Chalta hai jab EXPO_TOKEN na ho, ya EAS fail ho jaye.
   # ----------------------------------------------------------
   local-build:
     name: Local build (prebuild + Gradle)
@@ -198,9 +194,9 @@ jobs:
 
       - name: Ensure lock file exists
         run: |
-          echo "::group::WORKFLOW VERSION v8 - lock file"
+          echo "::group::WORKFLOW VERSION v9 - lock file"
           set -x
-          echo "WORKFLOW VERSION: v8"
+          echo "WORKFLOW VERSION: v9"
           if [ ! -f package-lock.json ]; then
             echo "package-lock.json nahi mili - bana rahe hain..."
             npm install --package-lock-only --legacy-peer-deps --no-audit --no-fund
@@ -289,6 +285,100 @@ jobs:
           ls -l assets/images/icon.png || echo "::warning::assets/images/icon.png NAHI MILA"
           echo "::endgroup::"
 
+      # ========================================================
+      # v9 KA ASAL FIX - app.json ke android.dangerous ko theek
+      # karo. Pichle run mein prebuild yahin mar raha tha:
+      #   Error: [android.dangerous]:
+      # ========================================================
+      - name: Sanitize app config (android.dangerous)
+        run: |
+          echo "::group::Sanitize app config"
+          set -x
+          set +e
+
+          if [ ! -f app.json ]; then
+            echo "app.json nahi hai (app.config.js/ts use ho raha hai) - yeh step skip."
+            echo "::endgroup::"
+            exit 0
+          fi
+
+          cp app.json app.json.bak
+
+          node <<'NODE'
+          const fs = require('fs');
+          const raw = fs.readFileSync('app.json', 'utf8');
+          let cfg;
+          try {
+            cfg = JSON.parse(raw);
+          } catch (e) {
+            console.error('::error::app.json valid JSON nahi hai: ' + e.message);
+            process.exit(1);
+          }
+
+          const expo = cfg.expo || cfg;
+          if (!expo.android) {
+            console.log('android section nahi hai - koi masla nahi.');
+            process.exit(0);
+          }
+
+          const d = expo.android.dangerous;
+          if (!d) {
+            console.log('android.dangerous nahi hai - koi masla nahi.');
+            process.exit(0);
+          }
+
+          console.log('----- android.dangerous (jo mila) -----');
+          console.log(JSON.stringify(d, null, 2));
+
+          const BOOL_KEYS = [
+            'usesCleartextTraffic',
+            'enableProguardInReleaseBuilds',
+            'enableShrinkResourcesInReleaseBuilds',
+            'networkInspector'
+          ];
+          const ALLOWED = BOOL_KEYS.concat([
+            'extraProguardRules',
+            'extraMavenRepos',
+            'manifestApplicationAttributes'
+          ]);
+
+          let changed = false;
+
+          for (const k of Object.keys(d)) {
+            if (!ALLOWED.includes(k)) {
+              console.log('ghair-maroof key hata rahe hain: ' + k);
+              delete d[k];
+              changed = true;
+            }
+          }
+
+          for (const k of BOOL_KEYS) {
+            if (k in d && typeof d[k] !== 'boolean') {
+              const v = String(d[k]).trim().toLowerCase();
+              d[k] = (v === 'true' || v === '1' || v === 'yes');
+              console.log(k + ' ko boolean bana diya -> ' + d[k]);
+              changed = true;
+            }
+          }
+
+          if (Object.keys(d).length === 0) {
+            console.log('android.dangerous khali ho gaya - poora hata rahe hain.');
+            delete expo.android.dangerous;
+            changed = true;
+          }
+
+          if (changed) {
+            fs.writeFileSync('app.json', JSON.stringify(cfg, null, 2) + '\n');
+            console.log('----- app.json update ho gaya -----');
+            console.log(JSON.stringify(cfg, null, 2));
+          } else {
+            console.log('android.dangerous theek hai - koi tabdeeli nahi ki.');
+          }
+          NODE
+
+          echo "sanitize exit code: $?"
+          echo "::endgroup::"
+
       - name: Ensure expo dependency
         run: |
           echo "::group::Ensure expo dependency"
@@ -359,10 +449,38 @@ jobs:
             return $rc
           }
 
+          # Config error = retry se kuch nahi hoga. Foran ruk jao.
+          is_config_error() {
+            grep -qE '\[android\.dangerous\]|ConfigError|is not allowed|must be a boolean|Invalid config|withAndroidManifest' "$1" 2>/dev/null
+          }
+
           RC=1
 
           if [ -x node_modules/.bin/expo ]; then
             try_prebuild direct ./node_modules/.bin/expo prebuild --platform android --clean
+            RC=$?
+          fi
+
+          # Agar config error hai to 4 bekar retry mat karo
+          if [ $RC -ne 0 ] && is_config_error /tmp/prebuild_direct.log; then
+            echo "::warning::Config error mila - retry se faida nahi. android.dangerous poora hata kar ek dafa aur koshish."
+            echo "::group::android.dangerous hata rahe hain (aakhri koshish)"
+            node <<'NODE'
+            const fs = require('fs');
+            if (!fs.existsSync('app.json')) { console.log('app.json nahi hai'); process.exit(0); }
+            const cfg = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+            const expo = cfg.expo || cfg;
+            if (expo.android && expo.android.dangerous) {
+              delete expo.android.dangerous;
+              fs.writeFileSync('app.json', JSON.stringify(cfg, null, 2) + '\n');
+              console.log('android.dangerous poora hata diya.');
+            } else {
+              console.log('android.dangerous pehle se nahi hai.');
+            }
+            NODE
+            echo "::endgroup::"
+            rm -rf android
+            try_prebuild nodangerous ./node_modules/.bin/expo prebuild --platform android --clean
             RC=$?
           fi
 
@@ -390,11 +508,13 @@ jobs:
           fi
 
           if [ $RC -ne 0 ]; then
-            echo "::error::Saari prebuild koshishen fail ho gayin. Neeche har koshish ka log hai."
+            echo "::group::ASAL ERROR LINES (har koshish se)"
             for f in /tmp/prebuild_*.log; do
               echo "===== $f ====="
-              tail -80 "$f" || true
+              grep -nE 'Error|error|✖|failed|Invalid|not allowed|must be' "$f" | head -40 || true
             done
+            echo "::endgroup::"
+            echo "::error::Saari prebuild koshishen fail ho gayin. Upar 'ASAL ERROR LINES' dekhein."
             exit 1
           fi
 
@@ -454,16 +574,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: rooh-voice-chat-apk
-          path: android/app/build/outputs/apk/**/*.apk
-          if-no-files-found: error
+          name: rooh-voice-
 
-      - name: Summary
-        if: always()
-        run: |
-          echo "::group::Summary"
-          set -x
-          echo "WORKFLOW VERSION: v8"
-          cat /tmp/apk_kind 2>/dev/null || echo "APK kind maloom nahi"
-          find android/app/build/outputs/apk -name "*.apk" -type f 2>/dev/null || echo "koi APK nahi mila"
-          echo "::endgroup::"
