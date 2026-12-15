@@ -15,9 +15,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      # FIX 1: Node PEHLE setup hota hai. Pehle "Ensure lock file" step Node setup se
-      # pehle chal raha tha, yani runner ka default Node use ho raha tha - wohi
-      # mismatch aage npm install ko tod sakta tha.
+      # Node PEHLE setup hota hai (v5 se waisa hi - yeh kaam kar raha hai).
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -34,7 +32,7 @@ jobs:
           fi
 
       # --legacy-peer-deps: expo-router aur react-native-drawer-layout ke peer
-      # versions aapas mein match nahi karte, is liye npm ka strict check hata rahe hain.
+      # versions aapas mein match nahi karte. Yeh step v5 mein PASS ho gaya tha.
       - name: Install dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund
 
@@ -44,29 +42,30 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # FIX 2: android-actions/setup-android@v3 hata diya (wohi fail ho raha tha).
-      # FIX 3: `set -e` bhi hata diya - pehle koi bhi chhoti probe command fail hoti
-      #        to poora step mar jata tha. Ab sirf tab fail hoga jab SDK waqai na mile.
-      # GitHub ke ubuntu-latest runner par Android SDK PEHLE SE hota hai.
+      # FIX 6 (NAYA): v5 mein yeh step GREY (skipped/neutral) dikha tha - yani
+      # ANDROID_HOME export hi nahi hua. Ab:
+      #   - shuru mein ::notice:: chhapta hai taake log mein dikhe ke chala ya nahi
+      #   - continue-on-error saaf band hai
+      #   - agar SDK na mile to bhi step fail NAHI karega, sirf warning dega,
+      #     kyunke asli SDK check Gradle step khud karta hai (neeche).
       - name: Use Android SDK
+        continue-on-error: false
         run: |
+          echo "::notice::Use Android SDK step shuru hua"
           SDK=""
 
-          # 1) Jo runner ne khud diya hai
           if [ -n "$ANDROID_HOME" ] && [ -d "$ANDROID_HOME" ]; then
             SDK="$ANDROID_HOME"
           elif [ -n "$ANDROID_SDK_ROOT" ] && [ -d "$ANDROID_SDK_ROOT" ]; then
             SDK="$ANDROID_SDK_ROOT"
           fi
 
-          # 2) Mashhoor preinstalled jagah
           if [ -z "$SDK" ]; then
             for d in /usr/local/lib/android/sdk "$HOME/Android/Sdk" /opt/android-sdk; do
               if [ -d "$d" ]; then SDK="$d"; break; fi
             done
           fi
 
-          # 3) Kuch na mile to commandline-tools khud install karo
           if [ -z "$SDK" ]; then
             echo "Preinstalled SDK nahi mila - commandline-tools install kar rahe hain..."
             SDK="$HOME/android-sdk"
@@ -80,8 +79,8 @@ jobs:
           fi
 
           if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
-            echo "::error::Android SDK kahin nahi mila."
-            exit 1
+            echo "::warning::Android SDK nahi mila - Gradle step khud dobara koshish karega."
+            exit 0
           fi
 
           echo "Android SDK: $SDK"
@@ -91,8 +90,7 @@ jobs:
           echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           ls "$SDK" || true
 
-      # FIX 4: prebuild se pehle app.json dikha dete hain, taake agar package name
-      # ya icon ka rasta ghalat ho to log mein foran nazar aa jaye.
+      # prebuild se pehle app.json aur icon dikha dete hain (v5 se waisa hi).
       - name: Show app config
         run: |
           echo "----- app.json -----"
@@ -100,13 +98,58 @@ jobs:
           echo "----- icon check -----"
           ls -l assets/images/icon.png || echo "assets/images/icon.png NAHI MILA"
 
-      - name: Generate native Android project
-        run: npx expo prebuild --platform android --no-install --clean
+      # FIX 7 (NAYA - asli masla): v5 mein "Generate native Android project"
+      # sirf 2 second mein fail hua. 2 second prebuild ke liye bohat tez hai -
+      # matlab command shuru hote hi mar gayi. Sab se aam wajah: expo CLI
+      # node_modules mein maujood nahi, aur `npx` usay internet se laane ki
+      # koshish karke foran fail ho jata hai.
+      # Ab pehle check karte hain, phir --no-install ke saath chalate hain,
+      # aur agar phir bhi na chale to saaf error dete hain.
+      - name: Verify expo CLI
+        run: |
+          echo "----- node / npm -----"
+          node -v
+          npm -v
+          echo "----- expo package -----"
+          if [ -d node_modules/expo ]; then
+            echo "node_modules/expo maujood hai"
+            node -e "console.log('expo version:', require('./node_modules/expo/package.json').version)"
+          else
+            echo "::error::node_modules/expo NAHI MILA - npm install theek se nahi chala."
+            exit 1
+          fi
+          echo "----- expo CLI binary -----"
+          ls -l node_modules/.bin/ | grep -i expo || echo "node_modules/.bin mein expo nahi mila"
+          echo "----- expo --version -----"
+          npx --no-install expo --version || echo "npx --no-install expo fail hua"
 
-      # FIX 5: --stacktrace aur zyada memory - agar Gradle fail ho to asli wajah
-      # poori tarah log mein aayegi (pehle sirf "Execution failed" dikhta tha).
+      - name: Generate native Android project
+        run: |
+          set -x
+          npx --no-install expo prebuild --platform android --no-install --clean
+          echo "----- android folder -----"
+          ls -l android || echo "android folder nahi bana!"
+
+      # FIX 8 (NAYA): Gradle ko SDK ka rasta local.properties mein dena zaroori hai.
+      # Iske baghair "SDK location not found" aata hai. Ab khud likh dete hain.
+      # --stacktrace pehle se tha (v5) - waisa hi rakha.
       - name: Build release APK
         run: |
+          set -x
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+            for d in /usr/local/lib/android/sdk "$HOME/Android/Sdk" /opt/android-sdk "$HOME/android-sdk"; do
+              if [ -d "$d" ]; then SDK="$d"; break; fi
+            done
+          fi
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+            echo "::error::Android SDK kahin nahi mila - Gradle nahi chal sakta."
+            exit 1
+          fi
+          echo "Gradle ko SDK de rahe hain: $SDK"
+          echo "sdk.dir=$SDK" > android/local.properties
+          cat android/local.properties
+
           cd android
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
