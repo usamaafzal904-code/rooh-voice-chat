@@ -532,4 +532,71 @@ jobs:
           fi
 
           echo "::group::android folder result"
-          ls -l android || { echo "::error::android
+          ls -l android || { echo "::error::android folder nahi bana!"; exit 1; }
+          echo "::endgroup::"
+
+      - name: Build APK
+        run: |
+          set -x
+          set +e
+
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+            for d in /usr/local/lib/android/sdk "$HOME/Android/Sdk" /opt/android-sdk "$HOME/android-sdk"; do
+              if [ -d "$d" ]; then SDK="$d"; break; fi
+            done
+          fi
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+            echo "::error::Android SDK kahin nahi mila - Gradle nahi chal sakta."
+            exit 1
+          fi
+
+          echo "Gradle ko SDK de rahe hain: $SDK"
+          echo "sdk.dir=$SDK" > android/local.properties
+          cat android/local.properties
+
+          cd android
+          chmod +x gradlew
+
+          echo "::group::assembleRelease"
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          RC=$?
+          echo "assembleRelease exit code: $RC"
+          echo "::endgroup::"
+
+          if [ $RC -ne 0 ]; then
+            echo "::warning::assembleRelease fail hua - ab assembleDebug try kar rahe hain (fallback)."
+            echo "::group::assembleDebug (fallback)"
+            ./gradlew assembleDebug --no-daemon --stacktrace
+            RC2=$?
+            echo "assembleDebug exit code: $RC2"
+            echo "::endgroup::"
+            if [ $RC2 -ne 0 ]; then
+              echo "::error::assembleRelease aur assembleDebug dono fail ho gaye."
+              exit 1
+            fi
+            echo "debug" > /tmp/apk_kind
+          else
+            echo "release" > /tmp/apk_kind
+          fi
+
+          echo "::group::APK files"
+          find app/build/outputs/apk -name "*.apk" -type f -exec ls -lh {} \; || true
+          echo "::endgroup::"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: rooh-voice-chat-apk
+          path: android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "::group::Summary"
+          set -x
+          echo "WORKFLOW VERSION: v12"
+          cat /tmp/apk_kind 2>/dev/null || echo "APK kind maloom nahi"
+          find android/app/build/outputs/apk -name "*.apk" -type f 2>/dev/null || echo "koi APK nahi mila"
+          echo "::endgroup::"
