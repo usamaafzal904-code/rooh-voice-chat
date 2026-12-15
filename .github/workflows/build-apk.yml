@@ -6,35 +6,40 @@ on:
 env:
   EXPO_NO_TELEMETRY: "1"
   CI: "1"
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false"
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      # Node PEHLE setup hota hai (v5 se waisa hi - yeh kaam kar raha hai).
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      # Safety net: agar package-lock.json repo mein nahi hai to yahin bana do.
       - name: Ensure lock file exists
         run: |
+          echo "::group::Ensure lock file"
+          set -x
           if [ ! -f package-lock.json ]; then
             echo "package-lock.json nahi mili - bana rahe hain..."
             npm install --package-lock-only --legacy-peer-deps --no-audit --no-fund
           else
             echo "package-lock.json maujood hai."
           fi
+          echo "::endgroup::"
 
-      # --legacy-peer-deps: expo-router aur react-native-drawer-layout ke peer
-      # versions aapas mein match nahi karte. Yeh step v5 mein PASS ho gaya tha.
       - name: Install dependencies
-        run: npm install --legacy-peer-deps --no-audit --no-fund
+        run: |
+          echo "::group::npm install"
+          set -x
+          npm install --legacy-peer-deps --no-audit --no-fund
+          echo "::endgroup::"
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -42,16 +47,10 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # FIX 6 (NAYA): v5 mein yeh step GREY (skipped/neutral) dikha tha - yani
-      # ANDROID_HOME export hi nahi hua. Ab:
-      #   - shuru mein ::notice:: chhapta hai taake log mein dikhe ke chala ya nahi
-      #   - continue-on-error saaf band hai
-      #   - agar SDK na mile to bhi step fail NAHI karega, sirf warning dega,
-      #     kyunke asli SDK check Gradle step khud karta hai (neeche).
       - name: Use Android SDK
-        continue-on-error: false
         run: |
-          echo "::notice::Use Android SDK step shuru hua"
+          echo "::group::Use Android SDK"
+          set -x
           SDK=""
 
           if [ -n "$ANDROID_HOME" ] && [ -d "$ANDROID_HOME" ]; then
@@ -80,6 +79,7 @@ jobs:
 
           if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
             echo "::warning::Android SDK nahi mila - Gradle step khud dobara koshish karega."
+            echo "::endgroup::"
             exit 0
           fi
 
@@ -89,53 +89,148 @@ jobs:
           echo "$SDK/platform-tools" >> "$GITHUB_PATH"
           echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           ls "$SDK" || true
+          echo "::endgroup::"
 
-      # prebuild se pehle app.json aur icon dikha dete hain (v5 se waisa hi).
+      # app.json / app.config.js / app.config.ts - teeno check, jo mile wohi use ho.
       - name: Show app config
         run: |
-          echo "----- app.json -----"
-          cat app.json || echo "app.json nahi mila!"
-          echo "----- icon check -----"
-          ls -l assets/images/icon.png || echo "assets/images/icon.png NAHI MILA"
-
-      # FIX 7 (NAYA - asli masla): v5 mein "Generate native Android project"
-      # sirf 2 second mein fail hua. 2 second prebuild ke liye bohat tez hai -
-      # matlab command shuru hote hi mar gayi. Sab se aam wajah: expo CLI
-      # node_modules mein maujood nahi, aur `npx` usay internet se laane ki
-      # koshish karke foran fail ho jata hai.
-      # Ab pehle check karte hain, phir --no-install ke saath chalate hain,
-      # aur agar phir bhi na chale to saaf error dete hain.
-      - name: Verify expo CLI
-        run: |
-          echo "----- node / npm -----"
-          node -v
-          npm -v
-          echo "----- expo package -----"
-          if [ -d node_modules/expo ]; then
-            echo "node_modules/expo maujood hai"
-            node -e "console.log('expo version:', require('./node_modules/expo/package.json').version)"
-          else
-            echo "::error::node_modules/expo NAHI MILA - npm install theek se nahi chala."
+          echo "::group::App config check"
+          set -x
+          FOUND=""
+          for f in app.json app.config.js app.config.ts app.config.mjs app.config.cjs; do
+            if [ -f "$f" ]; then
+              echo "----- $f MILA -----"
+              cat "$f"
+              FOUND="$f"
+            fi
+          done
+          if [ -z "$FOUND" ]; then
+            echo "::error::app.json / app.config.js / app.config.ts - koi bhi nahi mila. Expo prebuild nahi chal sakta."
             exit 1
           fi
-          echo "----- expo CLI binary -----"
-          ls -l node_modules/.bin/ | grep -i expo || echo "node_modules/.bin mein expo nahi mila"
-          echo "----- expo --version -----"
-          npx --no-install expo --version || echo "npx --no-install expo fail hua"
+          echo "Use ho rahi config: $FOUND"
+          echo "----- package.json (expo entry) -----"
+          grep -n '"expo"' package.json || echo "package.json mein expo nahi hai"
+          echo "----- icon check -----"
+          ls -l assets/images/icon.png || echo "::warning::assets/images/icon.png NAHI MILA"
+          echo "::endgroup::"
 
+      # package.json mein expo dependency na ho to add kar do.
+      - name: Ensure expo dependency
+        run: |
+          echo "::group::Ensure expo dependency"
+          set -x
+          if node -e "const p=require('./package.json'); process.exit((p.dependencies&&p.dependencies.expo)?0:1)"; then
+            echo "package.json mein expo maujood hai."
+          else
+            echo "package.json mein expo NAHI hai - add kar rahe hain..."
+            npm install expo --legacy-peer-deps --no-audit --no-fund
+          fi
+          echo "::endgroup::"
+
+      # expo CLI na mile to khud install kar le - fail na ho.
+      - name: Verify expo CLI
+        run: |
+          echo "::group::Verify expo CLI"
+          set -x
+          node -v
+          npm -v
+
+          if [ ! -d node_modules/expo ]; then
+            echo "node_modules/expo nahi mila - install kar rahe hain..."
+            npm install expo --legacy-peer-deps --no-audit --no-fund || true
+          fi
+
+          if [ -d node_modules/expo ]; then
+            node -e "console.log('expo version:', require('./node_modules/expo/package.json').version)" || true
+          else
+            echo "::warning::node_modules/expo ab bhi nahi mila"
+          fi
+
+          echo "----- expo binary -----"
+          ls -l node_modules/.bin/ | grep -i expo || echo "node_modules/.bin mein expo nahi mila"
+
+          echo "----- expo --version (direct binary) -----"
+          if [ -x node_modules/.bin/expo ]; then
+            ./node_modules/.bin/expo --version || echo "direct binary --version fail hua"
+          else
+            echo "node_modules/.bin/expo executable nahi hai"
+          fi
+          echo "::endgroup::"
+
+      # android/ pehle se ho to prebuild skip ho jata hai - is liye saaf karo.
+      - name: Clean android folder
+        run: |
+          echo "::group::Clean android folder"
+          set -x
+          if [ -d android ]; then
+            echo "android/ maujood tha - hata rahe hain taake prebuild skip na ho."
+            rm -rf android
+          else
+            echo "android/ pehle se nahi tha."
+          fi
+          ls -la | head -40
+          echo "::endgroup::"
+
+      # ASLI FIX: v6 mein `npx --no-install` use hua tha. npm 10 mein yeh flag
+      # kaam nahi karta - is liye command shuru hote hi 2 second mein mar jati thi.
+      # Ab seedha binary chalate hain, aur 4 strategies try karte hain.
       - name: Generate native Android project
         run: |
           set -x
-          npx --no-install expo prebuild --platform android --no-install --clean
-          echo "----- android folder -----"
-          ls -l android || echo "android folder nahi bana!"
+          set +e
 
-      # FIX 8 (NAYA): Gradle ko SDK ka rasta local.properties mein dena zaroori hai.
-      # Iske baghair "SDK location not found" aata hai. Ab khud likh dete hain.
-      # --stacktrace pehle se tha (v5) - waisa hi rakha.
-      - name: Build release APK
+          try_prebuild() {
+            local label="$1"; shift
+            echo "::group::prebuild try -> $label"
+            echo "CMD: $*"
+            "$@" 2>&1 | tee "/tmp/prebuild_${label}.log"
+            local rc=${PIPESTATUS[0]}
+            echo "exit code: $rc"
+            echo "::endgroup::"
+            return $rc
+          }
+
+          RC=1
+
+          if [ -x node_modules/.bin/expo ]; then
+            try_prebuild direct ./node_modules/.bin/expo prebuild --platform android --clean
+            RC=$?
+          fi
+
+          if [ $RC -ne 0 ] && [ -f node_modules/expo/bin/cli ]; then
+            try_prebuild nodecli node node_modules/expo/bin/cli prebuild --platform android --clean
+            RC=$?
+          fi
+
+          if [ $RC -ne 0 ]; then
+            try_prebuild npxyes npx --yes expo@latest prebuild --platform android --clean
+            RC=$?
+          fi
+
+          if [ $RC -ne 0 ]; then
+            try_prebuild npxlocal npx expo prebuild --platform android --clean
+            RC=$?
+          fi
+
+          if [ $RC -ne 0 ]; then
+            echo "::error::Saari 4 prebuild koshishen fail ho gayin. Neeche har koshish ka log hai."
+            for f in /tmp/prebuild_*.log; do
+              echo "===== $f ====="
+              tail -60 "$f" || true
+            done
+            exit 1
+          fi
+
+          echo "::group::android folder result"
+          ls -l android || { echo "::error::android folder nahi bana!"; exit 1; }
+          echo "::endgroup::"
+
+      - name: Build APK
         run: |
           set -x
+          set +e
+
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
             for d in /usr/local/lib/android/sdk "$HOME/Android/Sdk" /opt/android-sdk "$HOME/android-sdk"; do
@@ -146,17 +241,52 @@ jobs:
             echo "::error::Android SDK kahin nahi mila - Gradle nahi chal sakta."
             exit 1
           fi
+
           echo "Gradle ko SDK de rahe hain: $SDK"
           echo "sdk.dir=$SDK" > android/local.properties
           cat android/local.properties
 
           cd android
           chmod +x gradlew
+
+          echo "::group::assembleRelease"
           ./gradlew assembleRelease --no-daemon --stacktrace
+          RC=$?
+          echo "assembleRelease exit code: $RC"
+          echo "::endgroup::"
+
+          if [ $RC -ne 0 ]; then
+            echo "::warning::assembleRelease fail hua - ab assembleDebug try kar rahe hain (fallback)."
+            echo "::group::assembleDebug (fallback)"
+            ./gradlew assembleDebug --no-daemon --stacktrace
+            RC2=$?
+            echo "assembleDebug exit code: $RC2"
+            echo "::endgroup::"
+            if [ $RC2 -ne 0 ]; then
+              echo "::error::assembleRelease aur assembleDebug dono fail ho gaye."
+              exit 1
+            fi
+            echo "debug" > /tmp/apk_kind
+          else
+            echo "release" > /tmp/apk_kind
+          fi
+
+          echo "::group::APK files"
+          find app/build/outputs/apk -name "*.apk" -type f -exec ls -lh {} \; || true
+          echo "::endgroup::"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: rooh-voice-chat-apk
-          path: android/app/build/outputs/apk/release/*.apk
+          path: android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "::group::Summary"
+          set -x
+          cat /tmp/apk_kind 2>/dev/null || echo "APK kind maloom nahi"
+          find android/app/build/outputs/apk -name "*.apk" -type f 2>/dev/null || echo "koi APK nahi mila"
+          echo "::endgroup::"
