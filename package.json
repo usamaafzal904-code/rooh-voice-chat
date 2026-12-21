@@ -1,4 +1,4 @@
-"scripts": {
+ {
     "start": "expo start",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit"
