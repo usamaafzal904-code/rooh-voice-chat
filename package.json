@@ -1,4 +1,9 @@
- {
+{
+  "name": "voicechat",
+  "main": "expo-router/entry",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
     "start": "expo start",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit"
@@ -29,4 +34,4 @@
     "@types/react": "~19.2.2",
     "typescript": "~6.0.3"
   }
-
+}
