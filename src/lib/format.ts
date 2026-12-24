@@ -26,5 +26,5 @@ export const VIP_LABEL: Record<string, string> = {
   none: 'Free',
   silver: 'Silver',
   gold: 'Gold',
-  diamond: 'Diamond',
+  diamond: 'VIP 3',
 };
