@@ -3,6 +3,7 @@ name: Android 15 validation and APK
 on:
   push:
     branches:
+      - main
       - fix/android15-router-structure
     paths:
       - '**'
