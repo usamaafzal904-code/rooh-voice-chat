@@ -108,7 +108,7 @@ export default function RewardsScreen() {
                 <Text style={[styles.questTitle, { color: colors.text }]}>{quest.title}</Text>
                 <Text style={[styles.muted, { color: colors.muted }]}>{quest.detail} · +{formatCoins(quest.reward)}</Text>
               </View>
-              <Button title={done ? 'Claimed ✓' : 'Claim'} disabled={done} size="sm" variant={done ? 'secondary' : 'primary'} onPress={() => claimQuest(quest.id, quest.reward)} />
+              <Button title={done ? 'Claimed ✓' : 'Claim'} disabled={done} variant={done ? 'secondary' : 'primary'} onPress={() => claimQuest(quest.id, quest.reward)} />
             </View>
           );
         })}
