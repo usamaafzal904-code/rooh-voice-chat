@@ -5,7 +5,7 @@ import { Screen } from '@/components/screen';
 import { Button, Card } from '@/components/ui';
 import { spacing, useColors } from '@/constants/theme';
 import { usePersistentState } from '@/hooks/use-persistent-state';
-import { formatCoins } from '@/lib/format';
+import { formatCoins, VIP_LABEL } from '@/lib/format';
 import { DEFAULT_ME } from '@/lib/seed';
 import type { User } from '@/lib/types';
 
@@ -47,7 +47,7 @@ export default function RewardsScreen() {
     setMe((prev) => {
       const updated: User = { ...prev, coins: prev.coins + DAILY_REWARD };
       if (nextStreak === 3) {
-        updated.vipTier = 'diamond';
+        updated.vipTier = 'vip3';
         updated.vipUntil = new Date(Date.now() + 3 * 86400000).toISOString();
       }
       return updated;
@@ -123,6 +123,7 @@ export default function RewardsScreen() {
           </View>
         </View>
         <Text style={[styles.muted, { color: colors.text }]}>Coin purchasing aur payment gateway is demo build mein band hain.</Text>
+        <Text style={[styles.muted, { color: colors.muted }]}>Current tier: {VIP_LABEL[me.vipTier]}</Text>
       </Card>
     </Screen>
   );

@@ -8,9 +8,9 @@ import { radius, spacing, useColors } from '@/constants/theme';
 import { usePersistentState } from '@/hooks/use-persistent-state';
 import { formatCoins, uid, VIP_LABEL } from '@/lib/format';
 import { DEFAULT_ME, SEED_ROOMS, SEED_USERS } from '@/lib/seed';
-import type { Room, Tx, User, VipTier } from '@/lib/types';
+import { VIP_TIERS, type Room, type Tx, type User, type VipTier } from '@/lib/types';
 
-const TIERS: VipTier[] = ['none', 'silver', 'gold', 'diamond'];
+const TIERS: VipTier[] = VIP_TIERS;
 type Tab = 'users' | 'rooms' | 'settings';
 
 export default function AdminScreen() {

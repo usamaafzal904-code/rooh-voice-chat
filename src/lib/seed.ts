@@ -19,15 +19,20 @@ export const SEED_ROOMS: Room[] = [
 ];
 
 export const SEED_USERS: User[] = [
-  { id: 'u1', name: 'Ayesha', emoji: '🌸', coins: 1200, vipTier: 'gold', vipUntil: null, isAdmin: false, joinedAt: new Date().toISOString() },
+  { id: 'u1', name: 'Ayesha', emoji: '🌸', coins: 1200, vipTier: 'vip2', vipUntil: null, isAdmin: false, joinedAt: new Date().toISOString() },
   { id: 'u2', name: 'Bilal', emoji: '🎧', coins: 340, vipTier: 'none', vipUntil: null, isAdmin: false, joinedAt: new Date().toISOString() },
-  { id: 'u3', name: 'Hina', emoji: '💎', coins: 5000, vipTier: 'diamond', vipUntil: null, isAdmin: false, joinedAt: new Date().toISOString() },
+  { id: 'u3', name: 'Hina', emoji: '💎', coins: 5000, vipTier: 'vip3', vipUntil: null, isAdmin: false, joinedAt: new Date().toISOString() },
 ];
 
+/** Demo VIP ladder: VIP 1 → VIP 7 (VIP 7 is the highest). Purchasing is disabled in the demo. */
 export const VIP_PLANS: VipPlan[] = [
-  { tier: 'silver', name: 'Silver', price: 500, days: 30, perks: ['VIP badge', 'Room mein pehle seat', 'Roz 20 bonus coins'] },
-  { tier: 'gold', name: 'Gold', price: 1500, days: 30, perks: ['Gold badge', 'VIP rooms access', 'Roz 60 bonus coins', 'Colored naam'] },
-  { tier: 'diamond', name: 'VIP 3', price: 4000, days: 3, perks: ['VIP 3 badge', 'VIP rooms access', 'Demo VIP status'] },
+  { tier: 'vip1', name: 'VIP 1', price: 500, days: 30, perks: ['VIP 1 badge', 'Room mein pehle seat'] },
+  { tier: 'vip2', name: 'VIP 2', price: 1000, days: 30, perks: ['VIP 2 badge', 'Colored naam'] },
+  { tier: 'vip3', name: 'VIP 3', price: 2000, days: 30, perks: ['VIP 3 badge', 'VIP rooms access'] },
+  { tier: 'vip4', name: 'VIP 4', price: 4000, days: 30, perks: ['VIP 4 badge', 'VIP rooms access', 'Priority mic'] },
+  { tier: 'vip5', name: 'VIP 5', price: 8000, days: 30, perks: ['VIP 5 badge', 'VIP rooms access', 'Priority mic', 'Special emoji'] },
+  { tier: 'vip6', name: 'VIP 6', price: 16000, days: 30, perks: ['VIP 6 badge', 'VIP rooms access', 'Priority mic', 'Special emoji', 'Gold frame'] },
+  { tier: 'vip7', name: 'VIP 7', price: 32000, days: 30, perks: ['VIP 7 badge (highest)', 'VIP rooms access', 'Priority mic', 'Special emoji', 'Gold frame', 'Top of room list'] },
 ];
 
 export const COIN_PACKS: { id: string; coins: number; price: string }[] = [];

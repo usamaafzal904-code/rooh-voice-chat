@@ -23,6 +23,7 @@ import { Screen } from '@/components/screen';
 import { Button, Card, EmptyState, TextField } from '@/components/ui';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { usePersistentState } from '@/hooks/use-persistent-state';
+import { EMOJI_GROUPS } from '@/lib/emojis';
 import { timeAgo, uid } from '@/lib/format';
 import { DEFAULT_ME, SEED_ROOMS } from '@/lib/seed';
 import type { ChatMsg, Room, User } from '@/lib/types';
@@ -37,6 +38,8 @@ export default function RoomScreen() {
   const [recording, setRecording] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
   const [clip, setClip] = useState<string | null>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [emojiGroup, setEmojiGroup] = useState(EMOJI_GROUPS[0].id);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
 
   const room = useMemo(() => rooms.find((r) => r.id === id), [rooms, id]);
@@ -217,6 +220,39 @@ export default function RoomScreen() {
           )}
         />
 
+        {emojiOpen ? (
+          <View style={[styles.emojiPanel, { backgroundColor: colors.card, borderTopColor: colors.border }]}>
+            <View style={styles.emojiGroups}>
+              {EMOJI_GROUPS.map((g) => (
+                <Pressable
+                  key={g.id}
+                  onPress={() => setEmojiGroup(g.id)}
+                  style={[
+                    styles.emojiGroupChip,
+                    {
+                      backgroundColor: emojiGroup === g.id ? colors.primary : colors.background,
+                      borderColor: emojiGroup === g.id ? colors.primary : colors.border,
+                    },
+                  ]}>
+                  <Text style={[styles.emojiGroupText, { color: emojiGroup === g.id ? '#FFFFFF' : colors.muted }]}>
+                    {g.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <View style={styles.emojiRow}>
+              {(EMOJI_GROUPS.find((g) => g.id === emojiGroup) ?? EMOJI_GROUPS[0]).emojis.map((emoji) => (
+                <Text
+                  key={emoji}
+                  onPress={() => setDraft((prev) => prev + emoji)}
+                  style={styles.emojiPick}>
+                  {emoji}
+                </Text>
+              ))}
+            </View>
+          </View>
+        ) : null}
+
         <View style={[styles.composer, { backgroundColor: colors.card, borderTopColor: colors.border }]}>
           <View style={styles.flex}>
             <TextField
@@ -228,6 +264,13 @@ export default function RoomScreen() {
               returnKeyType="send"
             />
           </View>
+          <Pressable
+            onPress={() => setEmojiOpen((v) => !v)}
+            accessibilityRole="button"
+            accessibilityLabel="Emoji picker"
+            style={[styles.emojiBtn, { borderColor: colors.border }]}>
+            <Ionicons name="happy-outline" size={22} color={colors.primary} />
+          </Pressable>
           <View style={styles.sendWrap}>
             <Button title="Bhejein" onPress={send} disabled={draft.trim().length === 0} />
           </View>
@@ -294,4 +337,19 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   sendWrap: { paddingBottom: 2 },
+  emojiBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  emojiPanel: { borderTopWidth: StyleSheet.hairlineWidth, padding: spacing.sm, gap: spacing.sm },
+  emojiGroups: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  emojiGroupChip: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  emojiGroupText: { fontSize: 10, fontWeight: '700' },
+  emojiRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  emojiPick: { fontSize: 24, padding: 4 },
 });

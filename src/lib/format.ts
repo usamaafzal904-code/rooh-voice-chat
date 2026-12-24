@@ -24,7 +24,18 @@ export function daysLeft(iso: string | null): number {
 
 export const VIP_LABEL: Record<string, string> = {
   none: 'Free',
-  silver: 'Silver',
-  gold: 'Gold',
-  diamond: 'VIP 3',
+  vip1: 'VIP 1',
+  vip2: 'VIP 2',
+  vip3: 'VIP 3',
+  vip4: 'VIP 4',
+  vip5: 'VIP 5',
+  vip6: 'VIP 6',
+  vip7: 'VIP 7',
 };
+
+/** Numeric level of a VIP tier: 0 for free, 1..7 for VIP 1..7. */
+export function vipLevel(tier: string): number {
+  if (!tier || tier === 'none') return 0;
+  const n = Number(tier.replace('vip', ''));
+  return Number.isFinite(n) ? n : 0;
+}

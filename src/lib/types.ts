@@ -1,4 +1,6 @@
-export type VipTier = 'none' | 'silver' | 'gold' | 'diamond';
+export type VipTier = 'none' | 'vip1' | 'vip2' | 'vip3' | 'vip4' | 'vip5' | 'vip6' | 'vip7';
+
+export const VIP_TIERS: VipTier[] = ['none', 'vip1', 'vip2', 'vip3', 'vip4', 'vip5', 'vip6', 'vip7'];
 
 export type User = {
   id: string;
