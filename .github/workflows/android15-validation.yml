@@ -20,6 +20,7 @@ permissions:
 env:
   CI: "1"
   EXPO_NO_TELEMETRY: "1"
+  EXPO_PUBLIC_AGORA_APP_ID: "6529975912f94bd6a70f6d0d24a218cd"
 
 jobs:
   validate-and-build:
