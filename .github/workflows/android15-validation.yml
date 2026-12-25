@@ -115,10 +115,4 @@ jobs:
             fi
             echo "APK installed and app process stayed alive on Android 15 emulator"
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: rooh-voice-chat-release-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          retention-days: 30
+
