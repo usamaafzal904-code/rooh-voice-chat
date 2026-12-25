@@ -1,11 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {
-  RecordingPresets,
-  createAudioPlayer,
-  requestRecordingPermissionsAsync,
-  setAudioModeAsync,
-  useAudioRecorder,
-} from 'expo-audio';
+import { useEffect } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
@@ -28,6 +22,7 @@ import { EMOJI_GROUPS } from '@/lib/emojis';
 import { formatCoins, timeAgo, uid } from '@/lib/format';
 import { DEFAULT_ME, GAME_CENTER, GIFTS, MIC_COUNTS, ROOM_THEMES, SEED_ROOMS } from '@/lib/seed';
 import type { ChatMsg, Room, Tx, User } from '@/lib/types';
+import { joinAgoraVoiceRoom, leaveAgoraVoiceRoom, setAgoraMicrophoneMuted } from '@/lib/agora';
 
 type Panel = 'none' | 'gifts' | 'games' | 'emoji' | 'tools' | 'theme';
 
@@ -40,52 +35,48 @@ export default function RoomScreen() {
   const [, setTxs] = usePersistentState<Tx[]>('transactions', []);
   const [draft, setDraft] = useState('');
   const [recording, setRecording] = useState(false);
+  const [muted, setMuted] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
-  const [clip, setClip] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>('none');
   const [emojiGroup, setEmojiGroup] = useState(EMOJI_GROUPS[0].id);
   const [notice, setNotice] = useState<string | null>(null);
   const [seatAsk, setSeatAsk] = useState<number | null>(null);
   const [mySeat, setMySeat] = useState<number | null>(null);
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-
   const room = useMemo(() => rooms.find((r) => r.id === id), [rooms, id]);
   const roomMessages = useMemo(
     () => messages.filter((m) => m.roomId === id).slice(-100),
     [messages, id],
   );
 
+  useEffect(() => () => {
+    void leaveAgoraVoiceRoom().catch(() => undefined);
+  }, []);
+
   async function toggleMic() {
     setMicError(null);
     try {
-      if (recording) {
-        await recorder.stop();
-        setRecording(false);
-        if (recorder.uri) setClip(recorder.uri);
-        return;
+      if (!recording) {
+        const channel = String(id ?? '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+        await joinAgoraVoiceRoom(channel);
+        setMuted(false);
+        setRecording(true);
+      } else {
+        const nextMuted = !muted;
+        await setAgoraMicrophoneMuted(nextMuted);
+        setMuted(nextMuted);
       }
-      const perm = await requestRecordingPermissionsAsync();
-      if (!perm.granted) {
-        setMicError('Microphone ki ijazat nahi mili. Phone settings se allow karein.');
-        return;
-      }
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-      await recorder.prepareToRecordAsync();
-      recorder.record();
-      setRecording(true);
     } catch (e) {
       setRecording(false);
-      setMicError(`Mic start nahi ho saka: ${String(e)}`);
+      setMicError(`Voice room connect nahi ho saka: ${String(e)}`);
     }
   }
 
-  function playClip() {
-    if (!clip) return;
+  async function exitVoiceRoom() {
     try {
-      const player = createAudioPlayer({ uri: clip });
-      player.play();
-    } catch (e) {
-      setMicError(`Playback fail: ${String(e)}`);
+      await leaveAgoraVoiceRoom();
+    } finally {
+      setRecording(false);
+      setMuted(false);
     }
   }
 
@@ -240,24 +231,24 @@ export default function RoomScreen() {
                 <Pressable
                   onPress={toggleMic}
                   accessibilityRole="button"
-                  accessibilityLabel={recording ? 'Mic band karein' : 'Mic on karein'}
+                  accessibilityLabel={!recording ? 'Voice room join karein' : muted ? 'Mic on karein' : 'Mic mute karein'}
                   style={({ pressed }) => [
                     styles.mic,
-                    { backgroundColor: recording ? colors.danger : colors.primary, opacity: pressed ? 0.8 : 1 },
+                    { backgroundColor: recording && !muted ? colors.danger : colors.primary, opacity: pressed ? 0.8 : 1 },
                   ]}>
-                  <Ionicons name={recording ? 'stop' : 'mic'} size={24} color="#FFFFFF" />
+                  <Ionicons name={recording && !muted ? 'mic' : 'mic-off'} size={24} color="#FFFFFF" />
                 </Pressable>
                 <View style={styles.micText}>
                   <Text style={[styles.micTitle, { color: colors.text }]}>
-                    {recording ? 'Recording…' : 'Mic on karein'}
+                    {!recording ? 'Live voice room join karein' : muted ? 'Mic muted' : 'Live voice connected'}
                   </Text>
                   <Text style={[styles.micSub, { color: colors.muted }]}>
-                    Aapki awaaz is phone par record hoti hai
+                    {recording ? 'Agora par room audio chal rahi hai' : 'Dusre members ke saath live baat karne ke liye join karein'}
                   </Text>
                 </View>
-                {clip ? (
-                  <Pressable onPress={playClip} style={[styles.play, { borderColor: colors.border }]}>
-                    <Ionicons name="play" size={18} color={colors.primary} />
+                {recording ? (
+                  <Pressable onPress={() => void exitVoiceRoom()} style={[styles.play, { borderColor: colors.border }]}>
+                    <Ionicons name="log-out-outline" size={18} color={colors.primary} />
                   </Pressable>
                 ) : null}
               </View>
