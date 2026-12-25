@@ -1,6 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApp, getApps, initializeApp } from 'firebase/app';
-import { getReactNativePersistence, initializeAuth, type User as FirebaseUser } from 'firebase/auth';
+import { initializeAuth, type User as FirebaseUser } from 'firebase/auth';
+// Firebase 12.7's React Native runtime exports this from its RN entrypoint,
+// but its shared TypeScript declarations omit the symbol. Metro resolves the RN bundle.
+// @ts-expect-error React Native-only export missing from Firebase 12.7 shared typings.
+import { getReactNativePersistence } from 'firebase/auth';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyCz0Eq69pEd9DZ-f16OsfLEUAUKkfu5D7A',
