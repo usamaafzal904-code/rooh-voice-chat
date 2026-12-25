@@ -76,6 +76,37 @@ jobs:
           }
           echo "JS bundle embedded - standalone APK OK"
 
+      - name: Verify APK signature
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+
+      - name: Install and launch APK on Android 15 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            APK=android/app/build/outputs/apk/release/app-release.apk
+            adb logcat -c
+            adb install -r "$APK"
+            adb shell monkey -p com.rooh.voicechat 1
+            sleep 45
+            if ! adb shell pidof com.rooh.voicechat >/dev/null; then
+              echo "::error::Rooh Voice Chat process did not stay alive after launch"
+              adb logcat -d -t 2500
+              exit 1
+            fi
+            if adb logcat -d -t 2500 | grep -E "FATAL EXCEPTION|Process: com.rooh.voicechat.*(died|has died)"; then
+              echo "::error::Crash detected during emulator launch"
+              exit 1
+            fi
+            echo "APK installed and app process stayed alive on Android 15 emulator"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
