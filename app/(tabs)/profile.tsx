@@ -9,13 +9,14 @@ import { radius, spacing, THEMES, useColors, type ThemeId } from '@/constants/th
 import { usePersistentState } from '@/hooks/use-persistent-state';
 import { EMOJI_GROUPS } from '@/lib/emojis';
 import { daysLeft, formatCoins, VIP_LABEL } from '@/lib/format';
-import { DEFAULT_ME } from '@/lib/seed';
-import type { User } from '@/lib/types';
+import { DEFAULT_AUTH, DEFAULT_ME } from '@/lib/seed';
+import type { Auth, User } from '@/lib/types';
 
 export default function ProfileScreen() {
   const colors = useColors();
   const [me, setMe, status] = usePersistentState<User>('me', DEFAULT_ME);
   const [themeId, setThemeId] = usePersistentState<ThemeId>('theme', 'pink');
+  const [, setAuth] = usePersistentState<Auth>('auth', DEFAULT_AUTH);
   const [name, setName] = useState(me.name);
   const [saved, setSaved] = useState(false);
   const [emojiGroup, setEmojiGroup] = useState(EMOJI_GROUPS[0].id);
@@ -131,6 +132,18 @@ export default function ProfileScreen() {
               </Text>
             </Pressable>
           ))}
+        </View>
+      </Card>
+
+      <Card onPress={() => setAuth(DEFAULT_AUTH)}>
+        <View style={styles.adminRow}>
+          <Ionicons name="log-out-outline" size={22} color={colors.danger} />
+          <View style={styles.adminText}>
+            <Text style={[styles.adminTitle, { color: colors.danger }]}>Logout</Text>
+            <Text style={[styles.adminSub, { color: colors.muted }]}>
+              Wapas login screen par jayein
+            </Text>
+          </View>
         </View>
       </Card>
 

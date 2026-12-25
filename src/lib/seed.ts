@@ -1,4 +1,4 @@
-import type { Room, User, VipPlan } from './types';
+import type { Auth, Game, Gift, Room, Task, User, VipPlan } from './types';
 
 export const DEFAULT_ME: User = {
   id: 'me',
@@ -11,11 +11,19 @@ export const DEFAULT_ME: User = {
   joinedAt: new Date().toISOString(),
 };
 
+export const DEFAULT_AUTH: Auth = {
+  loggedIn: false,
+  method: null,
+  phone: null,
+  name: '',
+  at: null,
+};
+
 export const SEED_ROOMS: Room[] = [
-  { id: 'r1', name: 'Pink Lounge', topic: 'Open mic — sab aa jao, gupshup karte hain', hostName: 'Ayesha', listeners: 42, vipOnly: false, coinPerMin: 0, isLive: true },
-  { id: 'r2', name: 'Late Night Chill', topic: 'Raat ke 2 baje wali baatein 🌙', hostName: 'Bilal', listeners: 18, vipOnly: false, coinPerMin: 0, isLive: true },
-  { id: 'r3', name: 'VIP Gold Room', topic: 'Sirf VIP members ke liye', hostName: 'Hina', listeners: 9, vipOnly: true, coinPerMin: 0, isLive: true },
-  { id: 'r4', name: 'Music & Mic', topic: 'Gaana bajao, mic pakro', hostName: 'Zain', listeners: 0, vipOnly: false, coinPerMin: 0, isLive: false },
+  { id: 'r1', name: 'Pink Lounge', topic: 'Open mic — sab aa jao, gupshup karte hain', hostName: 'Ayesha', listeners: 42, vipOnly: false, coinPerMin: 0, isLive: true, target: 5_000_000, targetProgress: 1_250_000, targetReward: 500_000 },
+  { id: 'r2', name: 'Late Night Chill', topic: 'Raat ke 2 baje wali baatein 🌙', hostName: 'Bilal', listeners: 18, vipOnly: false, coinPerMin: 0, isLive: true, target: 3_000_000, targetProgress: 900_000, targetReward: 300_000 },
+  { id: 'r3', name: 'VIP Gold Room', topic: 'Sirf VIP members ke liye', hostName: 'Hina', listeners: 9, vipOnly: true, coinPerMin: 0, isLive: true, target: 9_000_000, targetProgress: 0, targetReward: 1_000_000 },
+  { id: 'r4', name: 'Music & Mic', topic: 'Gaana bajao, mic pakro', hostName: 'Zain', listeners: 0, vipOnly: false, coinPerMin: 0, isLive: false, target: 2_000_000, targetProgress: 0, targetReward: 200_000 },
 ];
 
 export const SEED_USERS: User[] = [
@@ -36,3 +44,32 @@ export const VIP_PLANS: VipPlan[] = [
 ];
 
 export const COIN_PACKS: { id: string; coins: number; price: string }[] = [];
+
+/** Gifts you can send in a room. Sending one adds to the room's gift target. */
+export const GIFTS: Gift[] = [
+  { id: 'g1', name: 'Rose', emoji: '🌹', price: 1_000, charm: 10 },
+  { id: 'g2', name: 'Kiss', emoji: '💋', price: 5_000, charm: 50 },
+  { id: 'g3', name: 'Heart', emoji: '💖', price: 20_000, charm: 200 },
+  { id: 'g4', name: 'Crown', emoji: '👑', price: 100_000, charm: 1_000 },
+  { id: 'g5', name: 'Sports Car', emoji: '🏎️', price: 500_000, charm: 5_000 },
+  { id: 'g6', name: 'Yacht', emoji: '🛥️', price: 2_000_000, charm: 20_000 },
+  { id: 'g7', name: 'Castle', emoji: '🏰', price: 9_000_000, charm: 90_000 },
+];
+
+/** Mini games: pay the entry, win entry × multiplier. */
+export const GAMES: Game[] = [
+  { id: 'gm1', name: 'Lucky Spin', emoji: '🎡', entry: 100_000, multiplier: 2, desc: 'Entry 100K · jeeto 200K' },
+  { id: 'gm2', name: 'Lucky Key', emoji: '🔑', entry: 500_000, multiplier: 3, desc: 'Entry 500K · jeeto 1.5M' },
+  { id: 'gm3', name: 'Mystery Box', emoji: '🎁', entry: 1_000_000, multiplier: 5, desc: 'Entry 1M · jeeto 5M' },
+  { id: 'gm4', name: 'Dice Duel', emoji: '🎲', entry: 2_000_000, multiplier: 2, desc: 'Entry 2M · jeeto 4M' },
+];
+
+/** Tasks: complete to earn coins. */
+export const TASKS: Task[] = [
+  { id: 't1', title: 'Room join karein', detail: 'Kisi bhi live room mein jayein', reward: 200_000, emoji: '🚪' },
+  { id: 't2', title: 'Room chat karein', detail: 'Room mein ek message bhejein', reward: 300_000, emoji: '💬' },
+  { id: 't3', title: 'Gift bhejein', detail: 'Kisi room mein ek gift bhejein', reward: 500_000, emoji: '🎁' },
+  { id: 't4', title: 'Game khelein', detail: 'Koi ek mini game khelein', reward: 400_000, emoji: '🎮' },
+  { id: 't5', title: 'Profile set karein', detail: 'Apna naam aur emoji badlein', reward: 300_000, emoji: '👤' },
+  { id: 't6', title: 'Theme badlein', detail: 'Profile se naya theme chunein', reward: 200_000, emoji: '🎨' },
+];

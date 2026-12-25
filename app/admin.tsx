@@ -84,6 +84,9 @@ export default function AdminScreen() {
         vipOnly: false,
         coinPerMin: 0,
         isLive: true,
+        target: 5_000_000,
+        targetProgress: 0,
+        targetReward: 500_000,
       },
       ...prev,
     ]);

@@ -22,9 +22,15 @@ export type Room = {
   vipOnly: boolean;
   coinPerMin: number;
   isLive: boolean;
+  /** Room gift target: coins the room is trying to collect. */
+  target: number;
+  /** Coins collected towards the target so far. */
+  targetProgress: number;
+  /** Reward the room gets when the target is reached. */
+  targetReward: number;
 };
 
-export type TxKind = 'topup' | 'gift' | 'admin' | 'vip';
+export type TxKind = 'topup' | 'gift' | 'admin' | 'vip' | 'game' | 'task';
 
 export type Tx = {
   id: string;
@@ -49,4 +55,42 @@ export type VipPlan = {
   price: number;
   days: number;
   perks: string[];
+};
+
+/** A gift that can be sent in a room. */
+export type Gift = {
+  id: string;
+  name: string;
+  emoji: string;
+  price: number;
+  /** Charm points the receiver gets. */
+  charm: number;
+};
+
+/** A mini game: pay the entry, win entry × multiplier. */
+export type Game = {
+  id: string;
+  name: string;
+  emoji: string;
+  entry: number;
+  multiplier: number;
+  desc: string;
+};
+
+/** A task that pays coins when completed. */
+export type Task = {
+  id: string;
+  title: string;
+  detail: string;
+  reward: number;
+  emoji: string;
+};
+
+/** Login state. The app opens on the login screen until this is set. */
+export type Auth = {
+  loggedIn: boolean;
+  method: 'google' | 'facebook' | 'phone' | null;
+  phone: string | null;
+  name: string;
+  at: string | null;
 };
