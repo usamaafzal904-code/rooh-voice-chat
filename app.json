@@ -1,9 +1,8 @@
-
 {
   "expo": {
     "name": "ROOH Voice Chat",
     "slug": "rooh-voice-chat",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "roohvoicechat",
@@ -18,8 +17,10 @@
     },
     "android": {
       "package": "com.rooh.voicechat",
-      "versionCode": 2,
-      "permissions": ["RECORD_AUDIO"],
+      "versionCode": 3,
+      "permissions": [
+        "RECORD_AUDIO"
+      ],
       "predictiveBackGestureEnabled": false
     },
     "web": {

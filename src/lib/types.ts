@@ -4,6 +4,8 @@ export const VIP_TIERS: VipTier[] = ['none', 'vip1', 'vip2', 'vip3', 'vip4', 'vi
 
 export type User = {
   id: string;
+  /** Numeric Saaky-style user ID shown under the name (e.g. 10021807). */
+  uid: string;
   name: string;
   emoji: string;
   coins: number;
@@ -11,6 +13,9 @@ export type User = {
   vipUntil: string | null;
   isAdmin: boolean;
   joinedAt: string;
+  charm: number;
+  fans: number;
+  following: number;
 };
 
 export type Room = {
@@ -28,6 +33,16 @@ export type Room = {
   targetProgress: number;
   /** Reward the room gets when the target is reached. */
   targetReward: number;
+  /** Numeric room ID shown in the room header (e.g. 10021807). */
+  roomNo: string;
+  /** How many mic seats the room has (8, 10, 12, 15, 16 or 20). */
+  micCount: number;
+  /** Party mode chosen when the room was created. */
+  mode: 'friends' | 'event';
+  /** Room theme id. */
+  theme: string;
+  /** True for the room the user created. */
+  mine?: boolean;
 };
 
 export type TxKind = 'topup' | 'gift' | 'admin' | 'vip' | 'game' | 'task';
@@ -93,4 +108,21 @@ export type Auth = {
   phone: string | null;
   name: string;
   at: string | null;
+  /** Email the user registered their ID with. */
+  email: string | null;
+  /** The numeric ID created for the user. */
+  uid: string | null;
+  /** The room the user created (null until they create one). */
+  roomId: string | null;
+};
+
+/** A task with a progress counter (Saaky-style daily tasks). */
+export type ProgressTask = {
+  id: string;
+  title: string;
+  target: number;
+  reward: number;
+  emoji: string;
+  /** 'personal' tasks are for everyone, 'owner' tasks are for the room owner. */
+  group: 'personal' | 'owner';
 };

@@ -1,7 +1,8 @@
-import type { Auth, Game, Gift, Room, Task, User, VipPlan } from './types';
+import type { Auth, Game, Gift, ProgressTask, Room, Task, User, VipPlan } from './types';
 
 export const DEFAULT_ME: User = {
   id: 'me',
+  uid: '10021807',
   name: 'ROOH Demo User',
   emoji: '🐱',
   coins: 0,
@@ -9,6 +10,9 @@ export const DEFAULT_ME: User = {
   vipUntil: null,
   isAdmin: true,
   joinedAt: new Date().toISOString(),
+  charm: 0,
+  fans: 0,
+  following: 0,
 };
 
 export const DEFAULT_AUTH: Auth = {
@@ -17,19 +21,22 @@ export const DEFAULT_AUTH: Auth = {
   phone: null,
   name: '',
   at: null,
+  email: null,
+  uid: null,
+  roomId: null,
 };
 
 export const SEED_ROOMS: Room[] = [
-  { id: 'r1', name: 'Pink Lounge', topic: 'Open mic — sab aa jao, gupshup karte hain', hostName: 'Ayesha', listeners: 42, vipOnly: false, coinPerMin: 0, isLive: true, target: 5_000_000, targetProgress: 1_250_000, targetReward: 500_000 },
-  { id: 'r2', name: 'Late Night Chill', topic: 'Raat ke 2 baje wali baatein 🌙', hostName: 'Bilal', listeners: 18, vipOnly: false, coinPerMin: 0, isLive: true, target: 3_000_000, targetProgress: 900_000, targetReward: 300_000 },
-  { id: 'r3', name: 'VIP Gold Room', topic: 'Sirf VIP members ke liye', hostName: 'Hina', listeners: 9, vipOnly: true, coinPerMin: 0, isLive: true, target: 9_000_000, targetProgress: 0, targetReward: 1_000_000 },
-  { id: 'r4', name: 'Music & Mic', topic: 'Gaana bajao, mic pakro', hostName: 'Zain', listeners: 0, vipOnly: false, coinPerMin: 0, isLive: false, target: 2_000_000, targetProgress: 0, targetReward: 200_000 },
+  { id: 'r1', roomNo: '10014225', name: 'PK Official CS Room', topic: 'PK CS · sab aa jao', hostName: 'Kayla', listeners: 42, vipOnly: false, coinPerMin: 0, isLive: true, target: 5_000_000, targetProgress: 1_250_000, targetReward: 500_000, micCount: 8, mode: 'friends', theme: 'default' },
+  { id: 'r2', roomNo: '10021807', name: 'سرکودها باؤس', topic: 'Raat ke 2 baje wali baatein 🌙', hostName: 'Bilal', listeners: 18, vipOnly: false, coinPerMin: 0, isLive: true, target: 3_000_000, targetProgress: 900_000, targetReward: 300_000, micCount: 20, mode: 'event', theme: 'default' },
+  { id: 'r3', roomNo: '10030112', name: 'VIP Gold Room', topic: 'Sirf VIP members ke liye', hostName: 'Hina', listeners: 9, vipOnly: true, coinPerMin: 0, isLive: true, target: 9_000_000, targetProgress: 0, targetReward: 1_000_000, micCount: 10, mode: 'friends', theme: 'halloween' },
+  { id: 'r4', roomNo: '10040551', name: 'Music & Mic', topic: 'Gaana bajao, mic pakro', hostName: 'Zain', listeners: 0, vipOnly: false, coinPerMin: 0, isLive: false, target: 2_000_000, targetProgress: 0, targetReward: 200_000, micCount: 8, mode: 'friends', theme: 'default' },
 ];
 
 export const SEED_USERS: User[] = [
-  { id: 'u1', name: 'Ayesha', emoji: '🌸', coins: 1200, vipTier: 'vip2', vipUntil: null, isAdmin: false, joinedAt: new Date().toISOString() },
-  { id: 'u2', name: 'Bilal', emoji: '🎧', coins: 340, vipTier: 'none', vipUntil: null, isAdmin: false, joinedAt: new Date().toISOString() },
-  { id: 'u3', name: 'Hina', emoji: '💎', coins: 5000, vipTier: 'vip3', vipUntil: null, isAdmin: false, joinedAt: new Date().toISOString() },
+  { id: 'u1', uid: '10014225', name: 'Ayesha', emoji: '🌸', coins: 1200, vipTier: 'vip2', vipUntil: null, isAdmin: false, joinedAt: new Date().toISOString(), charm: 273_700_000, fans: 1200, following: 34 },
+  { id: 'u2', uid: '10021808', name: 'Bilal', emoji: '🎧', coins: 340, vipTier: 'none', vipUntil: null, isAdmin: false, joinedAt: new Date().toISOString(), charm: 12_000, fans: 90, following: 12 },
+  { id: 'u3', uid: '10030112', name: 'Hina', emoji: '💎', coins: 5000, vipTier: 'vip3', vipUntil: null, isAdmin: false, joinedAt: new Date().toISOString(), charm: 88_000, fans: 400, following: 20 },
 ];
 
 /** Demo VIP ladder: VIP 1 → VIP 7 (VIP 7 is the highest). Purchasing is disabled in the demo. */
@@ -64,6 +71,18 @@ export const GAMES: Game[] = [
   { id: 'gm4', name: 'Dice Duel', emoji: '🎲', entry: 2_000_000, multiplier: 2, desc: 'Entry 2M · jeeto 4M' },
 ];
 
+/** Game Center (the room's game sheet, like the reference app). */
+export const GAME_CENTER: { id: string; name: string; emoji: string; entry: number; multiplier: number }[] = [
+  { id: 'gc1', name: 'TeenPatti', emoji: '🃏', entry: 30_000, multiplier: 2 },
+  { id: 'gc2', name: 'Lion Greedy', emoji: '🦁', entry: 90_000, multiplier: 3 },
+  { id: 'gc3', name: 'GreedyBaby', emoji: '🐯', entry: 300_000, multiplier: 2 },
+  { id: 'gc4', name: 'DragonTiger', emoji: '🐉', entry: 900_000, multiplier: 2 },
+  { id: 'gc5', name: 'CrashRocket', emoji: '🚀', entry: 3_000_000, multiplier: 3 },
+  { id: 'gc6', name: 'SuperAce', emoji: '♠️', entry: 6_000_000, multiplier: 2 },
+  { id: 'gc7', name: 'Tarot', emoji: '🔮', entry: 15_000_000, multiplier: 2 },
+  { id: 'gc8', name: 'Roulette', emoji: '🎯', entry: 1_000_000, multiplier: 2 },
+];
+
 /** Tasks: complete to earn coins. */
 export const TASKS: Task[] = [
   { id: 't1', title: 'Room join karein', detail: 'Kisi bhi live room mein jayein', reward: 200_000, emoji: '🚪' },
@@ -73,3 +92,32 @@ export const TASKS: Task[] = [
   { id: 't5', title: 'Profile set karein', detail: 'Apna naam aur emoji badlein', reward: 300_000, emoji: '👤' },
   { id: 't6', title: 'Theme badlein', detail: 'Profile se naya theme chunein', reward: 200_000, emoji: '🎨' },
 ];
+
+/** Saaky-style daily tasks with progress counters (Personal + Roomowner tabs). */
+export const PROGRESS_TASKS: ProgressTask[] = [
+  { id: 'p1', title: 'Room mein 10 minute active rahein', target: 10, reward: 162_000, emoji: '⏱️', group: 'personal' },
+  { id: 'p2', title: 'Room mein 30 minute active rahein', target: 30, reward: 405_000, emoji: '⏱️', group: 'personal' },
+  { id: 'p3', title: 'Mic par 5 minute baat karein', target: 5, reward: 162_000, emoji: '🎤', group: 'personal' },
+  { id: 'p4', title: 'Mic par 15 minute baat karein', target: 15, reward: 405_000, emoji: '🎤', group: 'personal' },
+  { id: 'p5', title: '2 logon ko gift bhejein', target: 2, reward: 162_000, emoji: '🎁', group: 'personal' },
+  { id: 'p6', title: '5 logon ko gift bhejein', target: 5, reward: 405_000, emoji: '🎁', group: 'personal' },
+  { id: 'p7', title: 'Game khelein', target: 1, reward: 162_000, emoji: '🎮', group: 'personal' },
+  { id: 'o1', title: 'Ek convene (room event) chalayein', target: 1, reward: 162_000, emoji: '📣', group: 'owner' },
+  { id: 'o2', title: 'Room activity post karein', target: 1, reward: 162_000, emoji: '📝', group: 'owner' },
+  { id: 'o3', title: 'Room ek baar share karein', target: 1, reward: 162_000, emoji: '🔗', group: 'owner' },
+  { id: 'o4', title: '3 log room mein invite karein', target: 3, reward: 162_000, emoji: '👥', group: 'owner' },
+  { id: 'o5', title: 'Room mein 3 mic users rakhein', target: 3, reward: 162_000, emoji: '🎙️', group: 'owner' },
+  { id: 'o6', title: 'Room mein 6 mic users rakhein', target: 6, reward: 405_000, emoji: '🎙️', group: 'owner' },
+  { id: 'o7', title: 'Room mein 2 gift dene wale users', target: 2, reward: 162_000, emoji: '🎁', group: 'owner' },
+];
+
+/** Room themes shown in the room's "Room theme" sheet. */
+export const ROOM_THEMES: { id: string; name: string; emoji: string; price: string }[] = [
+  { id: 'default', name: 'Default theme', emoji: '🕌', price: 'Free' },
+  { id: 'halloween', name: 'Halloween', emoji: '🎃', price: '15,000,000 / 7 days' },
+  { id: 'stargirl', name: 'Star Girl', emoji: '⭐', price: '15,000,000 / 7 days' },
+  { id: 'knight', name: 'Knight-errant', emoji: '⚔️', price: '15,000,000 / 7 days' },
+];
+
+/** Mic seat counts offered when creating a room. */
+export const MIC_COUNTS = [8, 10, 12, 15, 16, 20];

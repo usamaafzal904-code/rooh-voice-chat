@@ -2,7 +2,7 @@ import { useColorScheme } from 'react-native';
 
 import { usePersistentState } from '@/hooks/use-persistent-state';
 
-export type ThemeId = 'pink' | 'ocean' | 'sunset' | 'mint' | 'midnight';
+export type ThemeId = 'saaky' | 'pink' | 'ocean' | 'sunset' | 'mint' | 'midnight';
 
 export type Colors = {
   primary: string;
@@ -33,6 +33,13 @@ const darkBase = {
 };
 
 export const THEMES: { id: ThemeId; label: string; emoji: string; light: Colors; dark: Colors }[] = [
+  {
+    id: 'saaky',
+    label: 'Saaky Gold',
+    emoji: '\ud83d\udc51',
+    light: { ...lightBase, primary: '#8B5CF6', primarySoft: '#3A2154', background: '#1B0F2B', card: '#2A1740', text: '#FFF6E5', muted: '#B9A6C9', border: '#3D2456', gold: '#F5C451' },
+    dark: { ...darkBase, primary: '#8B5CF6', primarySoft: '#3A2154', background: '#1B0F2B', card: '#2A1740', text: '#FFF6E5', muted: '#B9A6C9', border: '#3D2456', gold: '#F5C451' },
+  },
   {
     id: 'pink',
     label: 'Pink',
@@ -72,7 +79,7 @@ export const THEMES: { id: ThemeId; label: string; emoji: string; light: Colors;
 
 export function useColors(): Colors {
   const scheme = useColorScheme();
-  const [themeId] = usePersistentState<ThemeId>('theme', 'pink');
+  const [themeId] = usePersistentState<ThemeId>('theme', 'saaky');
   const theme = THEMES.find((t) => t.id === themeId) ?? THEMES[0];
   return scheme === 'dark' ? theme.dark : theme.light;
 }

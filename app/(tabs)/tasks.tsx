@@ -7,17 +7,20 @@ import { Button, Card } from '@/components/ui';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { usePersistentState } from '@/hooks/use-persistent-state';
 import { formatCoins, uid } from '@/lib/format';
-import { DEFAULT_ME, GAMES, TASKS } from '@/lib/seed';
+import { DEFAULT_ME, GAMES, PROGRESS_TASKS, TASKS } from '@/lib/seed';
 import type { Tx, User } from '@/lib/types';
 
 type Tab = 'tasks' | 'games';
+type Group = 'personal' | 'owner';
 
 export default function TasksScreen() {
   const colors = useColors();
   const [me, setMe, meStatus] = usePersistentState<User>('me', DEFAULT_ME);
   const [done, setDone, doneStatus] = usePersistentState<string[]>('task-claims', []);
+  const [progress, setProgress] = usePersistentState<Record<string, number>>('task-progress', {});
   const [, setTxs] = usePersistentState<Tx[]>('transactions', []);
   const [tab, setTab] = useState<Tab>('tasks');
+  const [group, setGroup] = useState<Group>('personal');
   const [message, setMessage] = useState<string | null>(null);
 
   if (meStatus === 'loading' || doneStatus === 'loading') {
@@ -39,6 +42,10 @@ export default function TasksScreen() {
     setMessage(`+${formatCoins(reward)} coins mile — ${title}`);
   }
 
+  function bump(id: string) {
+    setProgress((prev) => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
+  }
+
   function playGame(id: string, entry: number, multiplier: number, name: string) {
     if (me.coins < entry) {
       setMessage(`Coins kam hain. ${name} ke liye ${formatCoins(entry)} coins chahiye.`);
@@ -53,13 +60,17 @@ export default function TasksScreen() {
     setMessage(`${name}: entry ${formatCoins(entry)} → jeet ${formatCoins(win)} coins!`);
   }
 
+  const list = PROGRESS_TASKS.filter((t) => t.group === group);
+
   return (
     <Screen>
-      <Card style={{ backgroundColor: colors.primary, borderColor: colors.primary }}>
-        <Text style={styles.heroEyebrow}>ROOH PARTY · TASKS & GAMES</Text>
-        <Text style={styles.heroBalance}>{formatCoins(me.coins)} coins</Text>
-        <Text style={styles.heroSub}>Tasks poore karein, games khelein, coins barhayein</Text>
-      </Card>
+      <View style={styles.topRow}>
+        <Text style={[styles.title, { color: colors.text }]}>Tasks & Games</Text>
+        <View style={styles.balance}>
+          <Ionicons name="cash" size={14} color={colors.gold} />
+          <Text style={[styles.balanceText, { color: colors.gold }]}>{formatCoins(me.coins)}</Text>
+        </View>
+      </View>
 
       <View style={styles.tabs}>
         {(['tasks', 'games'] as Tab[]).map((t) => (
@@ -86,19 +97,65 @@ export default function TasksScreen() {
         </Card>
       ) : null}
 
-      {tab === 'tasks'
-        ? TASKS.map((task) => {
+      {tab === 'tasks' ? (
+        <>
+          <View style={styles.tabs}>
+            {(['personal', 'owner'] as Group[]).map((g) => (
+              <Pressable
+                key={g}
+                onPress={() => setGroup(g)}
+                style={[
+                  styles.tab,
+                  {
+                    backgroundColor: group === g ? colors.primarySoft : colors.card,
+                    borderColor: group === g ? colors.primary : colors.border,
+                  },
+                ]}>
+                <Text style={[styles.tabText, { color: group === g ? colors.primary : colors.muted }]}>
+                  {g === 'personal' ? 'Personal tasks' : 'Roomowner tasks'}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          {list.map((task) => {
+            const cur = Math.min(task.target, progress[task.id] ?? 0);
+            const complete = cur >= task.target;
             const claimed = done.includes(task.id);
             return (
               <Card key={task.id}>
                 <View style={styles.row}>
                   <Text style={styles.emoji}>{task.emoji}</Text>
                   <View style={styles.info}>
-                    <Text style={[styles.title, { color: colors.text }]}>{task.title}</Text>
-                    <Text style={[styles.sub, { color: colors.muted }]}>{task.detail}</Text>
-                    <Text style={[styles.reward, { color: colors.gold }]}>
-                      +{formatCoins(task.reward)} coins
+                    <Text style={[styles.taskTitle, { color: colors.text }]}>{task.title}</Text>
+                    <Text style={[styles.sub, { color: colors.muted }]}>
+                      {cur}/{task.target}
                     </Text>
+                    <Text style={[styles.reward, { color: colors.gold }]}>+{formatCoins(task.reward)}</Text>
+                  </View>
+                  {claimed ? (
+                    <Text style={[styles.doneText, { color: colors.muted }]}>Done ✓</Text>
+                  ) : complete ? (
+                    <Button title="Receive" onPress={() => claimTask(task.id, task.reward, task.title)} />
+                  ) : (
+                    <Button title="+1" variant="secondary" onPress={() => bump(task.id)} />
+                  )}
+                </View>
+              </Card>
+            );
+          })}
+
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Quick tasks</Text>
+          {TASKS.map((task) => {
+            const claimed = done.includes(task.id);
+            return (
+              <Card key={task.id}>
+                <View style={styles.row}>
+                  <Text style={styles.emoji}>{task.emoji}</Text>
+                  <View style={styles.info}>
+                    <Text style={[styles.taskTitle, { color: colors.text }]}>{task.title}</Text>
+                    <Text style={[styles.sub, { color: colors.muted }]}>{task.detail}</Text>
+                    <Text style={[styles.reward, { color: colors.gold }]}>+{formatCoins(task.reward)} coins</Text>
                   </View>
                   <Button
                     title={claimed ? 'Done ✓' : 'Claim'}
@@ -109,26 +166,25 @@ export default function TasksScreen() {
                 </View>
               </Card>
             );
-          })
-        : GAMES.map((game) => (
-            <Card key={game.id}>
-              <View style={styles.row}>
-                <Text style={styles.emoji}>{game.emoji}</Text>
-                <View style={styles.info}>
-                  <Text style={[styles.title, { color: colors.text }]}>{game.name}</Text>
-                  <Text style={[styles.sub, { color: colors.muted }]}>{game.desc}</Text>
-                  <Text style={[styles.reward, { color: colors.gold }]}>
-                    Jeet: {formatCoins(game.entry * game.multiplier)} coins
-                  </Text>
-                </View>
-                <Button
-                  title="Khelein"
-                  icon="play"
-                  onPress={() => playGame(game.id, game.entry, game.multiplier, game.name)}
-                />
+          })}
+        </>
+      ) : (
+        GAMES.map((game) => (
+          <Card key={game.id}>
+            <View style={styles.row}>
+              <Text style={styles.emoji}>{game.emoji}</Text>
+              <View style={styles.info}>
+                <Text style={[styles.taskTitle, { color: colors.text }]}>{game.name}</Text>
+                <Text style={[styles.sub, { color: colors.muted }]}>{game.desc}</Text>
+                <Text style={[styles.reward, { color: colors.gold }]}>
+                  Jeet: {formatCoins(game.entry * game.multiplier)} coins
+                </Text>
               </View>
-            </Card>
-          ))}
+              <Button title="Khelein" icon="play" onPress={() => playGame(game.id, game.entry, game.multiplier, game.name)} />
+            </View>
+          </Card>
+        ))
+      )}
 
       <Card style={{ backgroundColor: colors.primarySoft, borderColor: colors.primarySoft }}>
         <View style={styles.row}>
@@ -144,17 +200,20 @@ export default function TasksScreen() {
 
 const styles = StyleSheet.create({
   loader: { marginTop: spacing.xl },
-  heroEyebrow: { color: '#FFE4EF', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
-  heroBalance: { color: '#FFFFFF', fontSize: 28, fontWeight: '900' },
-  heroSub: { color: '#FFE4EF', fontSize: 12 },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { fontSize: 22, fontWeight: '900' },
+  balance: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  balanceText: { fontSize: 14, fontWeight: '900' },
   tabs: { flexDirection: 'row', gap: spacing.sm },
   tab: { flex: 1, paddingVertical: 10, borderRadius: radius.pill, borderWidth: 1, alignItems: 'center' },
-  tabText: { fontSize: 13, fontWeight: '700' },
+  tabText: { fontSize: 12, fontWeight: '700' },
   message: { fontSize: 13, fontWeight: '700' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  emoji: { fontSize: 26 },
+  emoji: { fontSize: 24 },
   info: { flex: 1, gap: 2 },
-  title: { fontSize: 15, fontWeight: '700' },
+  taskTitle: { fontSize: 14, fontWeight: '700' },
   sub: { fontSize: 12, lineHeight: 17 },
   reward: { fontSize: 12, fontWeight: '800' },
+  doneText: { fontSize: 12, fontWeight: '700' },
+  sectionTitle: { fontSize: 15, fontWeight: '800', marginTop: spacing.sm },
 });

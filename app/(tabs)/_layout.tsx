@@ -8,35 +8,41 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: colors.primary,
+        tabBarActiveTintColor: colors.gold,
         tabBarInactiveTintColor: colors.muted,
-        headerTitleAlign: 'center',
-        headerStyle: { backgroundColor: colors.card },
-        headerTitleStyle: { color: colors.text, fontWeight: '700' },
+        headerShown: false,
         tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },
       }}>
       <Tabs.Screen
         name="index"
         options={{
-          title: 'ROOH Party',
+          title: 'Party',
           tabBarLabel: 'Party',
-          tabBarIcon: ({ color, size }) => <Ionicons name="mic-outline" color={color} size={size} />,
+          tabBarIcon: ({ color, size }) => <Ionicons name="home" color={color} size={size} />,
         }}
       />
       <Tabs.Screen
-        name="tasks"
+        name="discover"
         options={{
-          title: 'Tasks & Games',
-          tabBarLabel: 'Tasks',
-          tabBarIcon: ({ color, size }) => <Ionicons name="game-controller-outline" color={color} size={size} />,
+          title: 'Discover',
+          tabBarLabel: 'Discover',
+          tabBarIcon: ({ color, size }) => <Ionicons name="compass" color={color} size={size} />,
         }}
       />
       <Tabs.Screen
-        name="vip"
+        name="family"
         options={{
-          title: 'VIP',
-          tabBarLabel: 'VIP',
-          tabBarIcon: ({ color, size }) => <Ionicons name="diamond-outline" color={color} size={size} />,
+          title: 'Family',
+          tabBarLabel: 'Family',
+          tabBarIcon: ({ color, size }) => <Ionicons name="people" color={color} size={size} />,
+        }}
+      />
+      <Tabs.Screen
+        name="message"
+        options={{
+          title: 'Message',
+          tabBarLabel: 'Message',
+          tabBarIcon: ({ color, size }) => <Ionicons name="mail" color={color} size={size} />,
         }}
       />
       <Tabs.Screen
@@ -44,9 +50,11 @@ export default function TabLayout() {
         options={{
           title: 'Me',
           tabBarLabel: 'Me',
-          tabBarIcon: ({ color, size }) => <Ionicons name="person-outline" color={color} size={size} />,
+          tabBarIcon: ({ color, size }) => <Ionicons name="moon" color={color} size={size} />,
         }}
       />
+      <Tabs.Screen name="tasks" options={{ href: null }} />
+      <Tabs.Screen name="vip" options={{ href: null }} />
       <Tabs.Screen name="coins" options={{ href: null }} />
       <Tabs.Screen name="settings" options={{ href: null }} />
     </Tabs>

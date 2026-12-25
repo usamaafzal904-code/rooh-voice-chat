@@ -4,25 +4,29 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
 import { ActivityIndicator, useColorScheme, View } from 'react-native';
 
+import { CreateIdScreen } from '@/components/create-id-screen';
+import { CreateRoomScreen } from '@/components/create-room-screen';
 import { LoginScreen } from '@/components/login-screen';
 import { useColors } from '@/constants/theme';
 import { usePersistentState } from '@/hooks/use-persistent-state';
 import { applyDailyLogin, normalizeVip, type DailyState } from '@/lib/demo';
-import { DEFAULT_AUTH, DEFAULT_ME } from '@/lib/seed';
-import type { Auth, User } from '@/lib/types';
+import { DEFAULT_AUTH, DEFAULT_ME, SEED_ROOMS } from '@/lib/seed';
+import type { Auth, Room, User } from '@/lib/types';
 
 export default function RootLayout() {
   const scheme = useColorScheme();
   const colors = useColors();
   const [auth, setAuth, authStatus] = usePersistentState<Auth>('auth', DEFAULT_AUTH);
   const [me, setMe, meStatus] = usePersistentState<User>('me', DEFAULT_ME);
+  const [rooms, setRooms, roomsStatus] = usePersistentState<Room[]>('rooms', SEED_ROOMS);
   const [daily, setDaily, dailyStatus] = usePersistentState<DailyState>('demo-daily-reward', {
     lastClaimDate: null,
     streak: 0,
   });
   const claimed = useRef(false);
 
-  const loading = authStatus === 'loading' || meStatus === 'loading' || dailyStatus === 'loading';
+  const loading =
+    authStatus === 'loading' || meStatus === 'loading' || dailyStatus === 'loading' || roomsStatus === 'loading';
 
   // Daily login reward: granted automatically the first time the app is opened on a
   // new day, right after login — no button press needed.
@@ -45,6 +49,7 @@ export default function RootLayout() {
     );
   }
 
+  // Step 1: login.
   if (!auth.loggedIn) {
     return (
       <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
@@ -60,11 +65,43 @@ export default function RootLayout() {
     );
   }
 
+  // Step 2: create the ID with an email.
+  if (!auth.uid) {
+    return (
+      <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
+        <CreateIdScreen
+          defaultName={auth.name || me.name}
+          onCreated={(email, name, uid) => {
+            setAuth((prev) => ({ ...prev, email, uid, name }));
+            setMe((prev) => ({ ...prev, name, uid }));
+          }}
+        />
+        <StatusBar style="auto" />
+      </ThemeProvider>
+    );
+  }
+
+  // Step 3: create the user's own room.
+  if (!auth.roomId) {
+    return (
+      <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
+        <CreateRoomScreen
+          hostName={me.name}
+          onCreated={(room) => {
+            setRooms((prev) => [room, ...prev]);
+            setAuth((prev) => ({ ...prev, roomId: room.id }));
+          }}
+        />
+        <StatusBar style="auto" />
+      </ThemeProvider>
+    );
+  }
+
   return (
     <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="room/[id]" options={{ title: 'Voice Room' }} />
+        <Stack.Screen name="room/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="admin" options={{ title: 'Admin Panel' }} />
         <Stack.Screen name="+not-found" options={{ title: 'Not found' }} />
       </Stack>

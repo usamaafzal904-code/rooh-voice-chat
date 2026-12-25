@@ -87,6 +87,10 @@ export default function AdminScreen() {
         target: 5_000_000,
         targetProgress: 0,
         targetReward: 500_000,
+        roomNo: String(10000000 + Math.floor(Math.random() * 89999999)),
+        micCount: 8,
+        mode: 'friends',
+        theme: 'default',
       },
       ...prev,
     ]);

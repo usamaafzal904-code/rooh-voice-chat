@@ -26,6 +26,9 @@ export function LoginScreen({ onLogin }: Props) {
       phone: phoneNumber,
       name,
       at: new Date().toISOString(),
+      email: null,
+      uid: null,
+      roomId: null,
     });
   }
 
@@ -43,10 +46,7 @@ export function LoginScreen({ onLogin }: Props) {
     <Screen>
       <View style={styles.hero}>
         <Image source={require('../../assets/images/icon.png')} style={styles.logo} contentFit="cover" />
-        <Text style={[styles.brand, { color: colors.text }]}>ROOH</Text>
-        <Text style={[styles.tagline, { color: colors.muted }]}>
-          Voice chat rooms · gifts · games
-        </Text>
+        <Text style={[styles.brand, { color: colors.text }]}>Saaky</Text>
       </View>
 
       <View style={styles.buttons}>
@@ -56,14 +56,14 @@ export function LoginScreen({ onLogin }: Props) {
           onPress={() => login('google', 'ROOH Demo User', null)}
         />
         <Button
-          title="Facebook Login"
+          title="Facebook login"
           icon="logo-facebook"
           variant="secondary"
           onPress={() => login('facebook', 'ROOH Demo User', null)}
         />
         <Button
-          title="Login by phone"
-          icon="call-outline"
+          title="Login by tel"
+          icon="phone-portrait-outline"
           variant="secondary"
           onPress={() => setPhoneOpen((v) => !v)}
         />
@@ -86,27 +86,20 @@ export function LoginScreen({ onLogin }: Props) {
       ) : null}
 
       <Pressable onPress={() => login('google', 'ROOH Demo User', null)} style={styles.agree}>
-        <Ionicons name="checkmark-circle-outline" size={16} color={colors.muted} />
         <Text style={[styles.agreeText, { color: colors.muted }]}>
-          Logging in means you agree to ROOH <Text style={{ color: colors.primary }}>User Agreement</Text>
+          Logging in means you agree to Saaky <Text style={{ color: colors.primary }}>《User Agreement》</Text>
         </Text>
       </Pressable>
-
-      <Text style={[styles.demoNote, { color: colors.muted }]}>
-        Demo build: koi bhi login button dabayein — account is phone par ban jayega.
-      </Text>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   hero: { alignItems: 'center', gap: spacing.sm, marginTop: spacing.xl, marginBottom: spacing.lg },
-  logo: { width: 96, height: 96, borderRadius: 28 },
-  brand: { fontSize: 34, fontWeight: '900', letterSpacing: 2 },
-  tagline: { fontSize: 13 },
+  logo: { width: 104, height: 104, borderRadius: 30 },
+  brand: { fontSize: 36, fontWeight: '900', letterSpacing: 1 },
   buttons: { gap: spacing.sm },
   phoneBox: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm },
-  agree: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.md },
-  agreeText: { fontSize: 12, flex: 1 },
-  demoNote: { fontSize: 11, textAlign: 'center', marginTop: spacing.sm },
+  agree: { alignItems: 'center', marginTop: spacing.md },
+  agreeText: { fontSize: 12, textAlign: 'center' },
 });
