@@ -1,10 +1,14 @@
 name: Android 15 validation and APK
 
 on:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
       - fix/android15-router-structure
+      - fix/saapi-style-email-login
     paths:
       - '**'
       - '.github/workflows/android15-validation.yml'
@@ -16,11 +20,12 @@ permissions:
 env:
   CI: "1"
   EXPO_NO_TELEMETRY: "1"
+  EXPO_PUBLIC_AGORA_APP_ID: "6529975912f94bd6a70f6d0d24a218cd"
 
 jobs:
   validate-and-build:
     name: TypeScript, Expo checks and Android APK
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - name: Checkout
@@ -36,6 +41,11 @@ jobs:
 
       - name: TypeScript check
         run: npm run typecheck
+
+      - name: Install and build Firebase Functions
+        run: |
+          npm --prefix functions install --no-audit --no-fund
+          npm --prefix functions run build
 
       - name: Expo configuration check
         run: npx expo config --type public
@@ -66,6 +76,13 @@ jobs:
           }
           echo "JS bundle embedded - standalone APK OK"
 
+      - name: Verify APK signature
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -73,3 +90,31 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Install and launch APK on Android 15 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data
+          disable-animations: true
+          script: |
+            APK=android/app/build/outputs/apk/release/app-release.apk
+            adb logcat -c
+            adb install -r "$APK"
+            adb shell monkey -p com.rooh.voicechat 1
+            sleep 45
+            if ! adb shell pidof com.rooh.voicechat >/dev/null; then
+              echo "::error::Rooh Voice Chat process did not stay alive after launch"
+              adb logcat -d -t 2500
+              exit 1
+            fi
+            if adb logcat -d -t 2500 | grep -E "FATAL EXCEPTION|Process: com.rooh.voicechat.*(died|has died)"; then
+              echo "::error::Crash detected during emulator launch"
+              exit 1
+            fi
+            echo "APK installed and app process stayed alive on Android 15 emulator"
+
+

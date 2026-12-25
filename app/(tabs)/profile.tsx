@@ -1,6 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
+import { signOut } from 'firebase/auth';
+import { firebaseAuth } from '@/lib/firebase';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Screen } from '@/components/screen';
@@ -192,7 +194,7 @@ export default function ProfileScreen() {
         </View>
       </Card>
 
-      <Card onPress={() => setAuth(DEFAULT_AUTH)}>
+      <Card onPress={() => { void signOut(firebaseAuth); setAuth(DEFAULT_AUTH); }}>
         <View style={styles.adminRow}>
           <Ionicons name="log-out-outline" size={22} color={colors.danger} />
           <View style={styles.adminText}>

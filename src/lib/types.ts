@@ -104,7 +104,7 @@ export type Task = {
 /** Login state. The app opens on the login screen until this is set. */
 export type Auth = {
   loggedIn: boolean;
-  method: 'google' | 'facebook' | 'phone' | null;
+  method: 'email' | 'phone' | null;
   phone: string | null;
   name: string;
   at: string | null;

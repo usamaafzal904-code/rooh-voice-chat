@@ -4,7 +4,7 @@ import type { User } from './types';
 /** Demo account rules: 9,000,000 coins on every daily login, VIP 3 on Day 3. */
 export const DAILY_REWARD = 9_000_000;
 export const DAY3_VIP_TIER = 'vip3' as const;
-export const DAY3_VIP_DAYS = 30;
+export const DAY3_VIP_DAYS = 3;
 export const STREAK_CYCLE = 7;
 
 export type DailyState = { lastClaimDate: string | null; streak: number };
