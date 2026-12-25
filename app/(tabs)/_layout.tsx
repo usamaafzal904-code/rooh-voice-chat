@@ -34,7 +34,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="vip"
         options={{
-          title: 'VIP 3 Demo',
+          title: 'VIP',
           tabBarIcon: ({ color, size }) => <Ionicons name="diamond-outline" color={color} size={size} />,
         }}
       />

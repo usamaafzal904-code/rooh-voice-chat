@@ -4,12 +4,12 @@ export type EmojiGroup = {
   emojis: string[];
 };
 
-/** Emoji picker groups: cats, left/right, laughing, crying, and theme emojis. */
+/** Emoji picker groups: kiss, left/right, laughing, crying, and theme emojis. */
 export const EMOJI_GROUPS: EmojiGroup[] = [
   {
-    id: 'cats',
-    label: 'Cats 🐱',
-    emojis: ['🐱', '😺', '😸', '😹', '😻', '😼', '😽', '🙀', '😿', '😾', '🐈', '🐈‍⬛'],
+    id: 'kiss',
+    label: 'Kiss 😘',
+    emojis: ['😘', '😗', '😙', '😚', '💋', '💏', '💑', '😽', '😻', '💕', '💖', '💗'],
   },
   {
     id: 'left-right',

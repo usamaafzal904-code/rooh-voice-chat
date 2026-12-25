@@ -42,9 +42,13 @@ export default function AdminScreen() {
   }
 
   function giveCoins(user: User, amount: number) {
-    setUsers((prev) =>
-      prev.map((u) => (u.id === user.id ? { ...u, coins: Math.max(0, u.coins + amount) } : u)),
-    );
+    if (user.id === 'me') {
+      setMe((prev) => ({ ...prev, coins: Math.max(0, prev.coins + amount) }));
+    } else {
+      setUsers((prev) =>
+        prev.map((u) => (u.id === user.id ? { ...u, coins: Math.max(0, u.coins + amount) } : u)),
+      );
+    }
     setTxs((prev) => [
       {
         id: uid('tx'),
@@ -60,7 +64,11 @@ export default function AdminScreen() {
 
   function setTier(user: User, tier: VipTier) {
     const until = tier === 'none' ? null : new Date(Date.now() + 30 * 86400000).toISOString();
-    setUsers((prev) => prev.map((u) => (u.id === user.id ? { ...u, vipTier: tier, vipUntil: until } : u)));
+    if (user.id === 'me') {
+      setMe((prev) => ({ ...prev, vipTier: tier, vipUntil: until }));
+    } else {
+      setUsers((prev) => prev.map((u) => (u.id === user.id ? { ...u, vipTier: tier, vipUntil: until } : u)));
+    }
   }
 
   function addRoom() {
@@ -169,57 +177,59 @@ export default function AdminScreen() {
             <Text style={[styles.hint, { color: colors.muted }]}>
               Coins dein ya VIP tier set karein. Sab kuch is phone par save hota hai.
             </Text>
+            {[me, ...users].map((user) => (
+              <Card key={user.id} style={{ gap: spacing.sm }}>
+                <View style={styles.userTop}>
+                  <Text style={styles.userEmoji}>{user.emoji}</Text>
+                  <View style={styles.userText}>
+                    <Text style={[styles.userName, { color: colors.text }]}>
+                      {user.name}
+                      {user.id === 'me' ? ' (aap)' : ''}
+                    </Text>
+                    <Text style={[styles.userMeta, { color: colors.muted }]}>
+                      {formatCoins(user.coins)} coins · {VIP_LABEL[user.vipTier]}
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.btnRow}>
+                  <View style={styles.btnCell}>
+                    <Button title="+100" variant="secondary" onPress={() => giveCoins(user, 100)} />
+                  </View>
+                  <View style={styles.btnCell}>
+                    <Button title="+500" variant="secondary" onPress={() => giveCoins(user, 500)} />
+                  </View>
+                  <View style={styles.btnCell}>
+                    <Button title="−100" variant="secondary" onPress={() => giveCoins(user, -100)} />
+                  </View>
+                </View>
+                <View style={styles.tierRow}>
+                  {TIERS.map((tier) => (
+                    <Pressable
+                      key={tier}
+                      onPress={() => setTier(user, tier)}
+                      style={[
+                        styles.tier,
+                        {
+                          backgroundColor:
+                            user.vipTier === tier ? colors.primarySoft : 'transparent',
+                          borderColor: user.vipTier === tier ? colors.primary : colors.border,
+                        },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.tierText,
+                          { color: user.vipTier === tier ? colors.primary : colors.muted },
+                        ]}>
+                        {VIP_LABEL[tier]}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </Card>
+            ))}
             {users.length === 0 ? (
               <EmptyState icon="people-outline" title="Koi user nahi" />
-            ) : (
-              users.map((user) => (
-                <Card key={user.id} style={{ gap: spacing.sm }}>
-                  <View style={styles.userTop}>
-                    <Text style={styles.userEmoji}>{user.emoji}</Text>
-                    <View style={styles.userText}>
-                      <Text style={[styles.userName, { color: colors.text }]}>{user.name}</Text>
-                      <Text style={[styles.userMeta, { color: colors.muted }]}>
-                        {formatCoins(user.coins)} coins · {VIP_LABEL[user.vipTier]}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={styles.btnRow}>
-                    <View style={styles.btnCell}>
-                      <Button title="+100" variant="secondary" onPress={() => giveCoins(user, 100)} />
-                    </View>
-                    <View style={styles.btnCell}>
-                      <Button title="+500" variant="secondary" onPress={() => giveCoins(user, 500)} />
-                    </View>
-                    <View style={styles.btnCell}>
-                      <Button title="−100" variant="secondary" onPress={() => giveCoins(user, -100)} />
-                    </View>
-                  </View>
-                  <View style={styles.tierRow}>
-                    {TIERS.map((tier) => (
-                      <Pressable
-                        key={tier}
-                        onPress={() => setTier(user, tier)}
-                        style={[
-                          styles.tier,
-                          {
-                            backgroundColor:
-                              user.vipTier === tier ? colors.primarySoft : 'transparent',
-                            borderColor: user.vipTier === tier ? colors.primary : colors.border,
-                          },
-                        ]}>
-                        <Text
-                          style={[
-                            styles.tierText,
-                            { color: user.vipTier === tier ? colors.primary : colors.muted },
-                          ]}>
-                          {VIP_LABEL[tier]}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                </Card>
-              ))
-            )}
+            ) : null}
           </>
         ) : null}
 

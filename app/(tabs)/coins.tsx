@@ -1,59 +1,68 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useEffect, useRef } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { Screen } from '@/components/screen';
 import { Button, Card } from '@/components/ui';
 import { spacing, useColors } from '@/constants/theme';
 import { usePersistentState } from '@/hooks/use-persistent-state';
+import {
+  applyDailyLogin,
+  DAILY_REWARD,
+  dateKey,
+  DAY3_VIP_DAYS,
+  nextStreakDay,
+  normalizeVip,
+  STREAK_CYCLE,
+  type DailyState,
+} from '@/lib/demo';
 import { formatCoins, VIP_LABEL } from '@/lib/format';
 import { DEFAULT_ME } from '@/lib/seed';
 import type { User } from '@/lib/types';
 
-type DailyState = { lastClaimDate: string | null; streak: number };
-const DAILY_REWARD = 9_000_000;
 const QUESTS = [
   { id: 'room', title: 'Explore a voice room', detail: 'Demo quest reward', reward: 100_000 },
   { id: 'chat', title: 'Try the room chat', detail: 'Demo quest reward', reward: 200_000 },
   { id: 'profile', title: 'Personalize your profile', detail: 'Demo quest reward', reward: 300_000 },
 ];
 
-function dateKey(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
 export default function RewardsScreen() {
   const colors = useColors();
   const [me, setMe, meStatus] = usePersistentState<User>('me', DEFAULT_ME);
-  const [daily, setDaily, dailyStatus] = usePersistentState<DailyState>('demo-daily-reward', { lastClaimDate: null, streak: 0 });
+  const [daily, setDaily, dailyStatus] = usePersistentState<DailyState>('demo-daily-reward', {
+    lastClaimDate: null,
+    streak: 0,
+  });
   const [claimed, setClaimed, questStatus] = usePersistentState<string[]>('demo-quest-claims', []);
+  const autoClaimed = useRef(false);
 
-  if (meStatus === 'loading' || dailyStatus === 'loading' || questStatus === 'loading') {
-    return <Screen><ActivityIndicator color={colors.primary} style={styles.loader} /></Screen>;
+  const loading = meStatus === 'loading' || dailyStatus === 'loading' || questStatus === 'loading';
+
+  // Daily login: the reward is granted automatically the first time the app is
+  // opened on a new day — no button press needed.
+  useEffect(() => {
+    if (loading || autoClaimed.current) return;
+    autoClaimed.current = true;
+    const now = new Date();
+    const result = applyDailyLogin(normalizeVip(me, now), daily, now);
+    if (result.granted) {
+      setMe(result.user);
+      setDaily(result.daily);
+    }
+  }, [loading, me, daily, setMe, setDaily]);
+
+  if (loading) {
+    return (
+      <Screen>
+        <ActivityIndicator color={colors.primary} style={styles.loader} />
+      </Screen>
+    );
   }
 
-  const today = dateKey(new Date());
-  const yesterdayDate = new Date();
-  yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-  const yesterday = dateKey(yesterdayDate);
-  const claimedToday = daily.lastClaimDate === today;
-  const nextDay = daily.lastClaimDate === yesterday ? (daily.streak % 7) + 1 : 1;
-
-  function claimDaily() {
-    if (claimedToday) return;
-    const nextStreak = daily.lastClaimDate === yesterday ? (daily.streak % 7) + 1 : 1;
-    setMe((prev) => {
-      const updated: User = { ...prev, coins: prev.coins + DAILY_REWARD };
-      if (nextStreak === 3) {
-        updated.vipTier = 'vip3';
-        updated.vipUntil = new Date(Date.now() + 3 * 86400000).toISOString();
-      }
-      return updated;
-    });
-    setDaily({ lastClaimDate: today, streak: nextStreak });
-  }
+  const now = new Date();
+  const day = nextStreakDay(daily, now);
+  const claimedToday = daily.lastClaimDate === dateKey(now);
+  const activeVip = me.vipTier !== 'none' && !!me.vipUntil && new Date(me.vipUntil).getTime() > now.getTime();
 
   function claimQuest(id: string, reward: number) {
     if (claimed.includes(id)) return;
@@ -74,22 +83,51 @@ export default function RewardsScreen() {
         <View style={styles.headingRow}>
           <Ionicons name="gift" size={24} color={colors.primary} />
           <View style={styles.headingText}>
-            <Text style={[styles.heading, { color: colors.text }]}>Daily sign-in reward</Text>
-            <Text style={[styles.muted, { color: colors.muted }]}>Har din 12:00 AM ke baad claim karein</Text>
+            <Text style={[styles.heading, { color: colors.text }]}>Daily login reward</Text>
+            <Text style={[styles.muted, { color: colors.muted }]}>
+              App kholte hi rozana automatic milta hai
+            </Text>
           </View>
         </View>
-        <Text style={[styles.rewardAmount, { color: colors.primary }]}>+{formatCoins(DAILY_REWARD)} coins</Text>
-        <Text style={[styles.muted, { color: colors.muted }]}>7-day cycle · Miss a day? Streak resets to Day 1.</Text>
+        <Text style={[styles.rewardAmount, { color: colors.primary }]}>
+          +{formatCoins(DAILY_REWARD)} coins
+        </Text>
+        <Text style={[styles.muted, { color: colors.muted }]}>
+          {STREAK_CYCLE}-day cycle · Miss a day? Streak resets to Day 1.
+        </Text>
         <View style={styles.days}>
-          {Array.from({ length: 7 }, (_, i) => i + 1).map((day) => (
-            <View key={day} style={[styles.day, { backgroundColor: (claimedToday ? day <= daily.streak : day < nextDay) ? colors.primary : colors.background, borderColor: colors.border }]}>
-              <Text style={[styles.dayText, { color: (claimedToday ? day <= daily.streak : day < nextDay) ? '#FFFFFF' : colors.text }]}>D{day}</Text>
-              {day === 3 ? <Text style={[styles.dayVip, { color: (claimedToday ? day <= daily.streak : day < nextDay) ? '#FFFFFF' : colors.gold }]}>VIP 3</Text> : null}
-            </View>
-          ))}
+          {Array.from({ length: STREAK_CYCLE }, (_, i) => i + 1).map((d) => {
+            const done = claimedToday ? d <= daily.streak : d < day;
+            return (
+              <View
+                key={d}
+                style={[
+                  styles.day,
+                  {
+                    backgroundColor: done ? colors.primary : colors.background,
+                    borderColor: colors.border,
+                  },
+                ]}>
+                <Text style={[styles.dayText, { color: done ? '#FFFFFF' : colors.text }]}>
+                  D{d}
+                </Text>
+                {d === 3 ? (
+                  <Text style={[styles.dayVip, { color: done ? '#FFFFFF' : colors.gold }]}>
+                    VIP 3
+                  </Text>
+                ) : null}
+              </View>
+            );
+          })}
         </View>
-        {nextDay === 3 && !claimedToday ? <Text style={[styles.vipNote, { color: colors.gold }]}>Day 3 bonus: VIP 3 for 3 days!</Text> : null}
-        <Button title={claimedToday ? 'Aaj ka reward claim ho chuka ✓' : `Claim Day ${nextDay} reward`} disabled={claimedToday} onPress={claimDaily} />
+        <Text style={[styles.vipNote, { color: colors.gold }]}>
+          Day 3 bonus: 9,000,000 coins + VIP 3 ({DAY3_VIP_DAYS} days)
+        </Text>
+        <Text style={[styles.muted, { color: colors.muted }]}>
+          {claimedToday
+            ? `Aaj ka reward mil chuka hai · Day ${daily.streak}`
+            : `Agla reward: Day ${day}`}
+        </Text>
       </Card>
 
       <Card>
@@ -97,7 +135,9 @@ export default function RewardsScreen() {
           <Ionicons name="trophy" size={23} color={colors.gold} />
           <View style={styles.headingText}>
             <Text style={[styles.heading, { color: colors.text }]}>Quests</Text>
-            <Text style={[styles.muted, { color: colors.muted }]}>Demo quest rewards — one claim each</Text>
+            <Text style={[styles.muted, { color: colors.muted }]}>
+              Demo quest rewards — one claim each
+            </Text>
           </View>
         </View>
         {QUESTS.map((quest) => {
@@ -106,9 +146,16 @@ export default function RewardsScreen() {
             <View key={quest.id} style={[styles.quest, { borderTopColor: colors.border }]}>
               <View style={styles.questInfo}>
                 <Text style={[styles.questTitle, { color: colors.text }]}>{quest.title}</Text>
-                <Text style={[styles.muted, { color: colors.muted }]}>{quest.detail} · +{formatCoins(quest.reward)}</Text>
+                <Text style={[styles.muted, { color: colors.muted }]}>
+                  {quest.detail} · +{formatCoins(quest.reward)}
+                </Text>
               </View>
-              <Button title={done ? 'Claimed ✓' : 'Claim'} disabled={done} variant={done ? 'secondary' : 'primary'} onPress={() => claimQuest(quest.id, quest.reward)} />
+              <Button
+                title={done ? 'Claimed ✓' : 'Claim'}
+                disabled={done}
+                variant={done ? 'secondary' : 'primary'}
+                onPress={() => claimQuest(quest.id, quest.reward)}
+              />
             </View>
           );
         })}
@@ -118,12 +165,19 @@ export default function RewardsScreen() {
         <View style={styles.headingRow}>
           <Ionicons name="diamond" size={23} color={colors.gold} />
           <View style={styles.headingText}>
-            <Text style={[styles.heading, { color: colors.text }]}>VIP 3 Demo</Text>
-            <Text style={[styles.muted, { color: colors.muted }]}>Day 3 par automatic activation · 3 days validity</Text>
+            <Text style={[styles.heading, { color: colors.text }]}>VIP Demo</Text>
+            <Text style={[styles.muted, { color: colors.muted }]}>
+              Day 3 par automatic VIP 3 · VIP 1 se VIP 7 tak ladder
+            </Text>
           </View>
         </View>
-        <Text style={[styles.muted, { color: colors.text }]}>Coin purchasing aur payment gateway is demo build mein band hain.</Text>
-        <Text style={[styles.muted, { color: colors.muted }]}>Current tier: {VIP_LABEL[me.vipTier]}</Text>
+        <Text style={[styles.muted, { color: colors.text }]}>
+          Coin purchasing aur payment gateway is demo build mein band hain.
+        </Text>
+        <Text style={[styles.muted, { color: colors.muted }]}>
+          Current tier: {VIP_LABEL[me.vipTier]}
+          {activeVip ? ' (active)' : ''}
+        </Text>
       </Card>
     </Screen>
   );

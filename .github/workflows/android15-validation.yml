@@ -52,14 +52,24 @@ jobs:
       - name: Generate Android project
         run: npx expo prebuild --platform android --clean
 
-      - name: Build debug APK
+      - name: Build standalone release APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Verify JS bundle is embedded
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          ls -lh "$APK"
+          unzip -l "$APK" | grep -q "assets/index.android.bundle" || {
+            echo "::error::index.android.bundle missing - APK would need a Metro server"
+            exit 1
+          }
+          echo "JS bundle embedded - standalone APK OK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: rooh-voice-chat-android15-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: rooh-voice-chat-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
