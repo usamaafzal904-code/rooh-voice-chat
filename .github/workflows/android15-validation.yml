@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - fix/android15-router-structure
+      - fix/saapi-style-email-login
     paths:
       - '**'
       - '.github/workflows/android15-validation.yml'
