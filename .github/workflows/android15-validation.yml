@@ -42,6 +42,11 @@ jobs:
       - name: TypeScript check
         run: npm run typecheck
 
+      - name: Install and build Firebase Functions
+        run: |
+          npm --prefix functions install --no-audit --no-fund
+          npm --prefix functions run build
+
       - name: Expo configuration check
         run: npx expo config --type public
 
