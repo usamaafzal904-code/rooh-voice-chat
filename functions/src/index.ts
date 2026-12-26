@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { setGlobalOptions } from "firebase-functions/v2";
@@ -62,10 +63,12 @@ export const sellerTransferCoins = onCall(async (request) => {
   if (!buyerUid || buyerUid === sellerUid || !paymentReference) throw new HttpsError("invalid-argument", "Buyer and payment reference are required.");
   const sellerRef = db.collection("sellerWallets").doc(sellerUid);
   const buyerRef = db.collection("wallets").doc(buyerUid);
-  const sellerLedger = db.collection("sellerSales").doc();
-  const buyerLedger = db.collection("coinLedger").doc();
+  const saleId = createHash("sha256").update(sellerUid + ":" + paymentReference).digest("hex");
+  const sellerLedger = db.collection("sellerSales").doc(saleId);
+  const buyerLedger = db.collection("coinLedger").doc(saleId);
   await db.runTransaction(async (tx) => {
-    const [sellerSnap, buyerSnap] = await Promise.all([tx.get(sellerRef), tx.get(buyerRef)]);
+    const [sellerSnap, buyerSnap, existingSale] = await Promise.all([tx.get(sellerRef), tx.get(buyerRef), tx.get(sellerLedger)]);
+    if (existingSale.exists) throw new HttpsError("already-exists", "This payment reference has already been used.");
     if (!sellerSnap.exists || sellerSnap.data()?.active !== true) throw new HttpsError("permission-denied", "Seller is disabled.");
     const stock = Number(sellerSnap.data()?.balance || 0);
     if (stock < amount) throw new HttpsError("failed-precondition", "Insufficient seller coin stock.");
@@ -100,7 +103,7 @@ export const adminSetSellerStatus = onCall(async (request) => {
   const sellerUid = String(request.data?.sellerUid || "").trim();
   const active = request.data?.active;
   if (!sellerUid || typeof active !== "boolean") throw new HttpsError("invalid-argument", "Seller UID and active status are required.");
-  await db.collection("sellerWallets").doc(sellerUid).set({ active, balance: 0, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  await db.collection("sellerWallets").doc(sellerUid).set({ active, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   return { success: true };
 });
 
