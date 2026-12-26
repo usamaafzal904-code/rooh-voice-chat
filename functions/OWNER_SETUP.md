@@ -7,8 +7,10 @@ a Firestore profile field, or an email string typed into the app.
 ## Assign the Owner once
 
 1. Confirm the chosen Gmail is a verified user in Firebase Authentication.
-2. On a trusted computer, authenticate Firebase CLI / Application Default Credentials
-   for the same Firebase project.
+2. On a trusted computer with Google Cloud CLI installed, authenticate Application Default
+   Credentials for the same Firebase project:
+   `gcloud auth application-default login`
+   `gcloud config set project rooh-voice-chat-e8e00`
 3. From the repository root, run:
 
    ```sh
