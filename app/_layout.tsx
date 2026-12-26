@@ -1,7 +1,8 @@
 import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { getAuth, onAuthStateChanged } from '@react-native-firebase/auth';
 import { ActivityIndicator, useColorScheme, View } from 'react-native';
 
 import { CreateIdScreen } from '@/components/create-id-screen';
@@ -23,10 +24,10 @@ export default function RootLayout() {
     lastClaimDate: null,
     streak: 0,
   });
-  const claimed = useRef(false);
+  const claimed = useRef(false);\n  const [firebaseAuthReady, setFirebaseAuthReady] = useState(false);\n\n  // Firebase is the source of truth: old local preview sessions cannot bypass OTP.\n  useEffect(() => {\n    const unsubscribe = onAuthStateChanged(getAuth(), (firebaseUser) => {\n      if (firebaseUser) {\n        setAuth((previous) => ({\n          ...previous,\n          loggedIn: true,\n          method: 'phone',\n          phone: firebaseUser.phoneNumber,\n          firebaseUid: firebaseUser.uid,\n          name: firebaseUser.displayName || previous.name || `User ${(firebaseUser.phoneNumber || '').slice(-4)}`,\n          at: previous.at || new Date().toISOString(),\n        }));\n      } else {\n        setAuth(DEFAULT_AUTH);\n      }\n      setFirebaseAuthReady(true);\n    });\n    return unsubscribe;\n  }, [setAuth]);
 
   const loading =
-    authStatus === 'loading' || meStatus === 'loading' || dailyStatus === 'loading' || roomsStatus === 'loading';
+    !firebaseAuthReady || authStatus === 'loading' || meStatus === 'loading' || dailyStatus === 'loading' || roomsStatus === 'loading';
 
   // Daily login reward: granted automatically the first time the app is opened on a
   // new day, right after login — no button press needed.
