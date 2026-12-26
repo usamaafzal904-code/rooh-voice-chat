@@ -112,6 +112,8 @@ export type Auth = {
   email: string | null;
   /** The numeric ID created for the user. */
   uid: string | null;
+  /** Firebase Authentication UID, set only after SMS OTP is verified. */
+  firebaseUid?: string | null;
   /** The room the user created (null until they create one). */
   roomId: string | null;
 };

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "201813235948",
+    "project_id": "rooh-voice-chat-e8e00",
+    "storage_bucket": "rooh-voice-chat-e8e00.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:201813235948:android:e9cedb2d4c349050606dc9",
+        "android_client_info": {
+          "package_name": "com.rooh.voicechat"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCz0Eq69pEd9DZ-f16OsfLEUAUKkfu5D7A"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

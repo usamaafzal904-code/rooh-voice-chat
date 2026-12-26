@@ -8,7 +8,7 @@ export const DEFAULT_ME: User = {
   coins: 0,
   vipTier: 'none',
   vipUntil: null,
-  isAdmin: true,
+  isAdmin: false,
   joinedAt: new Date().toISOString(),
   charm: 0,
   fans: 0,
