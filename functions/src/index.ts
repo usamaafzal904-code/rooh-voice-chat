@@ -1,7 +1,6 @@
 import { initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
 import { setGlobalOptions } from 'firebase-functions/v2';
 
 initializeApp();
@@ -43,7 +42,7 @@ function coinInteger(value: unknown): bigint {
   throw new HttpsError('failed-precondition', 'Wallet balance is not a valid whole-coin amount.');
 }
 
-function assertOwner(request: { auth?: { token: Record<string, unknown> } | undefined }) {
+function assertOwner(request: CallableRequest<unknown>) {
   if (!request.auth?.token.owner || request.auth.token.email_verified !== true) {
     throw new HttpsError('permission-denied', 'Owner access is required.');
   }
@@ -175,7 +174,7 @@ export const ownerSetVip = onCall(async (request) => {
   if (tier !== 'none' && (typeof tier !== 'string' || !/^vip[1-7]$/.test(tier))) {
     throw new HttpsError('invalid-argument', 'VIP tier must be none or vip1 through vip7.');
   }
-  if (tier !== 'none' && (!Number.isInteger(days) || days < 1 || days > 3650)) {
+  if (tier !== 'none' && (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > 3650)) {
     throw new HttpsError('invalid-argument', 'VIP duration must be 1 to 3650 days.');
   }
 
