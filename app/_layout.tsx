@@ -24,7 +24,29 @@ export default function RootLayout() {
     lastClaimDate: null,
     streak: 0,
   });
-  const claimed = useRef(false);\n  const [firebaseAuthReady, setFirebaseAuthReady] = useState(false);\n\n  // Firebase is the source of truth: old local preview sessions cannot bypass OTP.\n  useEffect(() => {\n    const unsubscribe = onAuthStateChanged(getAuth(), (firebaseUser) => {\n      if (firebaseUser) {\n        setAuth((previous) => ({\n          ...previous,\n          loggedIn: true,\n          method: 'phone',\n          phone: firebaseUser.phoneNumber,\n          firebaseUid: firebaseUser.uid,\n          name: firebaseUser.displayName || previous.name || `User ${(firebaseUser.phoneNumber || '').slice(-4)}`,\n          at: previous.at || new Date().toISOString(),\n        }));\n      } else {\n        setAuth(DEFAULT_AUTH);\n      }\n      setFirebaseAuthReady(true);\n    });\n    return unsubscribe;\n  }, [setAuth]);
+  const claimed = useRef(false);
+  const [firebaseAuthReady, setFirebaseAuthReady] = useState(false);
+
+  // Firebase is the source of truth: old local preview sessions cannot bypass OTP.
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(getAuth(), (firebaseUser) => {
+      if (firebaseUser) {
+        setAuth((previous) => ({
+          ...previous,
+          loggedIn: true,
+          method: 'phone',
+          phone: firebaseUser.phoneNumber,
+          firebaseUid: firebaseUser.uid,
+          name: firebaseUser.displayName || previous.name || `User ${(firebaseUser.phoneNumber || '').slice(-4)}`,
+          at: previous.at || new Date().toISOString(),
+        }));
+      } else {
+        setAuth(DEFAULT_AUTH);
+      }
+      setFirebaseAuthReady(true);
+    });
+    return unsubscribe;
+  }, [setAuth]);
 
   const loading =
     !firebaseAuthReady || authStatus === 'loading' || meStatus === 'loading' || dailyStatus === 'loading' || roomsStatus === 'loading';
