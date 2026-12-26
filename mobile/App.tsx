@@ -9,6 +9,7 @@ import { SignupScreen } from './src/screens/SignupScreen';
 import { RoomsScreen } from './src/screens/RoomsScreen';
 import { VoiceRoomScreen } from './src/screens/VoiceRoomScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
+import { WalletScreen } from './src/screens/WalletScreen';
 import { colors } from './src/theme';
 
 const Stack = createNativeStackNavigator();
@@ -49,6 +50,7 @@ function Root() {
         <>
           <Stack.Screen name="Rooms" component={RoomsScreen} options={{ headerShown: false }} />
           <Stack.Screen name="VoiceRoom" component={VoiceRoomScreen} options={{ title: 'Voice room' }} />
+          <Stack.Screen name="Wallet" component={WalletScreen} options={{ title: 'Wallet' }} />
           <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: 'Profile' }} />
         </>
       ) : (

@@ -11,6 +11,7 @@ import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
 import roomRoutes from './routes/rooms.js';
 import callRoutes from './routes/calls.js';
+import economyRoutes from './routes/economy.js';
 import { attachSignaling } from './signaling.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -25,6 +26,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/rooms', roomRoutes);
 app.use('/api/calls', callRoutes);
+app.use('/api/economy', economyRoutes);
 
 // Serve the built web client (web/dist) when present — single-origin deploy.
 const webDist = path.resolve(__dirname, '..', '..', 'web', 'dist');

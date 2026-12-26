@@ -5,6 +5,7 @@ import { Signup } from './pages/Signup';
 import { Rooms } from './pages/Rooms';
 import { VoiceRoom } from './pages/VoiceRoom';
 import { Profile } from './pages/Profile';
+import { Wallet } from './pages/Wallet';
 import { Avatar } from './components/Avatar';
 
 function TopBar() {
@@ -22,11 +23,22 @@ function TopBar() {
         <NavLink to="/rooms" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
           Rooms
         </NavLink>
+        <NavLink to="/wallet" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+          Wallet
+        </NavLink>
         <NavLink to="/profile" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
           Profile
         </NavLink>
       </nav>
       <div className="topbar-spacer" />
+      <NavLink to="/wallet" className="coin-chip" title="Your coin balance">
+        🪙 {user.coins.toLocaleString()}
+      </NavLink>
+      {user.vipLevel > 0 && (
+        <span className="vip-chip" style={{ color: user.vipColor, borderColor: `${user.vipColor}55` }} title={user.vipName}>
+          {user.vipBadge} VIP{user.vipLevel}
+        </span>
+      )}
       <NavLink to="/profile" className="user-chip">
         <Avatar name={user.displayName} color={user.avatarColor} size="sm" />
         <span className="chip-name">{user.displayName}</span>
@@ -100,6 +112,14 @@ function Shell() {
           element={
             <RequireAuth>
               <VoiceRoom />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/wallet"
+          element={
+            <RequireAuth>
+              <Wallet />
             </RequireAuth>
           }
         />

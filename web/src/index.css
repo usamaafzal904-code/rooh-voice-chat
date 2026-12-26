@@ -1001,3 +1001,222 @@ h4 {
     grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   }
 }
+
+/* ---------- VIP + coins ---------- */
+.coin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  color: #fde68a;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.vip-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.badge-vip {
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.4);
+  color: #fde68a;
+}
+
+.wallet-top {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-top: 24px;
+}
+
+.wallet-balance,
+.wallet-vip {
+  padding: 24px;
+}
+
+.coin-big {
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  margin-top: 6px;
+  color: #fde68a;
+}
+
+.vip-big {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin-top: 6px;
+}
+
+.perk-list {
+  list-style: none;
+  padding: 0;
+  margin: 14px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.vip-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vip-card.owned {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.vip-card-name {
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.vip-price {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.vip-card .perk-list {
+  flex: 1;
+  margin-bottom: 8px;
+}
+
+.pkg-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+}
+
+.pkg-coins {
+  font-size: 26px;
+  font-weight: 800;
+  color: #fde68a;
+}
+
+.pkg-price {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.coin-plus {
+  color: var(--success);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.coin-minus {
+  color: var(--danger);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.gift-card {
+  max-width: 460px;
+}
+
+.gift-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.gift-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 6px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  transition: 0.15s;
+}
+
+.gift-item:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  transform: translateY(-2px);
+}
+
+.gift-item:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.gift-emoji {
+  font-size: 26px;
+}
+
+.gift-name {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.gift-cost {
+  font-size: 11px;
+  color: #fde68a;
+}
+
+.gift-banner {
+  position: fixed;
+  top: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 22px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.95), rgba(236, 72, 153, 0.9));
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  font-weight: 700;
+  animation: giftPop 0.35s ease;
+}
+
+.gift-banner-emoji {
+  font-size: 22px;
+}
+
+@keyframes giftPop {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-10px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 900px) {
+  .wallet-top {
+    grid-template-columns: 1fr;
+  }
+  .coin-chip {
+    padding: 5px 9px;
+    font-size: 12px;
+  }
+  .vip-chip {
+    display: none;
+  }
+}

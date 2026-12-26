@@ -70,9 +70,47 @@ export function RoomsScreen({ navigation }: Props) {
           </View>
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Button title="Wallet" variant="ghost" onPress={() => navigation.navigate('Wallet')} />
           <Button title="Profile" variant="ghost" onPress={() => navigation.navigate('Profile')} />
           <Button title="Log out" variant="ghost" onPress={logout} />
         </View>
+      </View>
+
+      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+        <Pressable
+          onPress={() => navigation.navigate('Wallet')}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+            paddingHorizontal: 12,
+            paddingVertical: 6,
+            borderRadius: 999,
+            backgroundColor: 'rgba(251,191,36,0.12)',
+            borderWidth: 1,
+            borderColor: 'rgba(251,191,36,0.35)',
+          }}
+        >
+          <Text style={{ color: '#fde68a', fontWeight: '700', fontSize: 13 }}>
+            🪙 {(user?.coins ?? 0).toLocaleString()}
+          </Text>
+        </Pressable>
+        {!!user && user.vipLevel > 0 && (
+          <View
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              borderRadius: 999,
+              borderWidth: 1,
+              borderColor: `${user.vipColor}55`,
+              backgroundColor: 'rgba(255,255,255,0.05)',
+            }}
+          >
+            <Text style={{ color: user.vipColor, fontWeight: '700', fontSize: 13 }}>
+              {user.vipBadge} {user.vipName}
+            </Text>
+          </View>
+        )}
       </View>
 
       <Text style={styles.eyebrow}>Voice rooms</Text>

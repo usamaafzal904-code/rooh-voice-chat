@@ -15,6 +15,8 @@ export function Rooms() {
   const [description, setDescription] = useState('');
   const [topic, setTopic] = useState('');
   const [isPrivate, setIsPrivate] = useState(false);
+  const [vipOnly, setVipOnly] = useState(false);
+  const [minVipLevel, setMinVipLevel] = useState(1);
   const [maxParticipants, setMaxParticipants] = useState(12);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
@@ -43,13 +45,15 @@ export function Rooms() {
     try {
       const res = await api<{ room: Room }>('/rooms', {
         method: 'POST',
-        body: JSON.stringify({ name, description, topic, isPrivate, maxParticipants }),
+        body: JSON.stringify({ name, description, topic, isPrivate, maxParticipants, vipOnly, minVipLevel }),
       });
       setShowCreate(false);
       setName('');
       setDescription('');
       setTopic('');
       setIsPrivate(false);
+      setVipOnly(false);
+      setMinVipLevel(1);
       navigate(`/rooms/${res.room.id}`);
     } catch (err) {
       setCreateError((err as Error).message);
@@ -133,7 +137,34 @@ export function Rooms() {
               <input type="checkbox" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} />
               <span style={{ fontSize: 14 }}>Private room (only members can join)</span>
             </label>
+            <label className="row" style={{ gap: 8, cursor: 'pointer', marginTop: 22 }}>
+              <input type="checkbox" checked={vipOnly} onChange={(e) => setVipOnly(e.target.checked)} />
+              <span style={{ fontSize: 14 }}>VIP-only room</span>
+            </label>
+            {vipOnly && (
+              <div className="field" style={{ marginBottom: 0, minWidth: 160 }}>
+                <label className="label" htmlFor="room-vip">
+                  Minimum VIP level
+                </label>
+                <select
+                  id="room-vip"
+                  className="select"
+                  value={minVipLevel}
+                  onChange={(e) => setMinVipLevel(Number(e.target.value))}
+                >
+                  <option value={1}>🥉 VIP Bronze</option>
+                  <option value={2}>🥈 VIP Silver</option>
+                  <option value={3}>🥇 VIP Gold</option>
+                  <option value={4}>💎 VIP Diamond</option>
+                </select>
+              </div>
+            )}
           </div>
+          {user && user.vipLevel === 0 && vipOnly && (
+            <p className="muted" style={{ marginTop: 10 }}>
+              VIP-only rooms need VIP Bronze or higher — upgrade in Wallet first.
+            </p>
+          )}
           <div style={{ marginTop: 18 }}>
             <button className="btn btn-primary" type="submit" disabled={creating}>
               {creating ? <span className="spinner" /> : 'Create room'}
@@ -165,9 +196,12 @@ export function Rooms() {
               <div className="room-card-top">
                 <div className="room-icon">{room.isPrivate ? '🔒' : '🎙️'}</div>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="row" style={{ gap: 8 }}>
+                  <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                     <div className="room-name">{room.name}</div>
                     {room.isOwner && <span className="badge badge-accent">Owner</span>}
+                    {room.vipOnly && (
+                      <span className="badge badge-vip">👑 VIP{room.minVipLevel}+</span>
+                    )}
                   </div>
                   <div className="room-desc">{room.description || room.topic || 'A voice room on Rooh'}</div>
                 </div>

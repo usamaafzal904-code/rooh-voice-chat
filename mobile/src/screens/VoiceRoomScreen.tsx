@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { RTCView, type MediaStream } from 'react-native-webrtc';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { api, type Room, type RoomMember } from '../lib/api';
+import { api, type Gift, type Room, type RoomMember } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { getSocket } from '../lib/socket';
 import { VoiceEngine } from '../lib/voice';
@@ -37,10 +37,24 @@ export function VoiceRoomScreen({ route, navigation }: Props) {
   const [remoteStreams, setRemoteStreams] = useState<Record<number, MediaStream>>({});
   const [call, setCall] = useState<CallState | null>(null);
   const [error, setError] = useState('');
+  const [gifts, setGifts] = useState<Gift[]>([]);
+  const [coins, setCoins] = useState(user?.coins ?? 0);
+  const [giftTarget, setGiftTarget] = useState<LiveMember | null>(null);
+  const [giftBusy, setGiftBusy] = useState('');
+  const [giftBanner, setGiftBanner] = useState('');
 
   const engineRef = useRef<VoiceEngine | null>(null);
   const callRef = useRef<CallState | null>(null);
   callRef.current = call;
+
+  useEffect(() => {
+    api<{ gifts: Gift[]; user: { coins: number } }>('/economy/overview')
+      .then((res) => {
+        setGifts(res.gifts);
+        setCoins(res.user.coins);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     api<{ room: Room; members: RoomMember[] }>(`/rooms/${roomId}`)
@@ -112,6 +126,14 @@ export function VoiceRoomScreen({ route, navigation }: Props) {
         engineRef.current?.endCall();
         setCall(null);
       });
+
+      socket.on('room:gift', (payload: { roomId: number; gift: { emoji: string; name: string; fromName: string; toName?: string } }) => {
+        if (payload.roomId !== roomId) return;
+        setGiftBanner(
+          `${payload.gift.emoji} ${payload.gift.fromName} sent ${payload.gift.name}${payload.gift.toName ? ` to ${payload.gift.toName}` : ''}`
+        );
+        setTimeout(() => setGiftBanner(''), 3500);
+      });
     })();
 
     return () => {
@@ -124,6 +146,7 @@ export function VoiceRoomScreen({ route, navigation }: Props) {
         socket.off('call:accepted');
         socket.off('call:rejected');
         socket.off('call:ended');
+        socket.off('room:gift');
       }
       engineRef.current?.destroy();
       engineRef.current = null;
@@ -199,6 +222,29 @@ export function VoiceRoomScreen({ route, navigation }: Props) {
     setCall(null);
   }
 
+  async function sendGift(gift: Gift) {
+    const target = giftTarget;
+    if (!target) return;
+    setGiftBusy(gift.id);
+    try {
+      const res = await api<{ user: { coins: number } }>('/economy/gifts/send', {
+        method: 'POST',
+        body: JSON.stringify({ giftId: gift.id, toUserId: target.id, roomId }),
+      });
+      setCoins(res.user.coins);
+      const socket = await getSocket();
+      socket.emit('room:gift', {
+        roomId,
+        gift: { emoji: gift.emoji, name: gift.name, toName: target.displayName },
+      });
+      setGiftTarget(null);
+    } catch (e) {
+      Alert.alert('Gift', (e as Error).message);
+    } finally {
+      setGiftBusy('');
+    }
+  }
+
   async function hangUp() {
     const c = callRef.current;
     if (!c) return;
@@ -266,9 +312,14 @@ export function VoiceRoomScreen({ route, navigation }: Props) {
                     </Text>
                     <Text style={styles.muted}>{m.role === 'owner' ? 'Host' : 'Listener'}</Text>
                     {!isMe && joined && (
-                      <Pressable onPress={() => startCall(m)} style={{ marginTop: 8 }}>
-                        <Text style={{ color: '#c4b5fd', fontWeight: '700', fontSize: 13 }}>📞 Call</Text>
-                      </Pressable>
+                      <View style={{ flexDirection: 'row', gap: 14, marginTop: 8 }}>
+                        <Pressable onPress={() => startCall(m)}>
+                          <Text style={{ color: '#c4b5fd', fontWeight: '700', fontSize: 13 }}>📞 Call</Text>
+                        </Pressable>
+                        <Pressable onPress={() => setGiftTarget(m)}>
+                          <Text style={{ color: '#fde68a', fontWeight: '700', fontSize: 13 }}>🎁 Gift</Text>
+                        </Pressable>
+                      </View>
                     )}
                   </View>
                 );
@@ -298,6 +349,73 @@ export function VoiceRoomScreen({ route, navigation }: Props) {
           objectFit="cover"
         />
       ))}
+
+      {!!giftBanner && (
+        <View
+          style={{
+            position: 'absolute',
+            top: 12,
+            left: 16,
+            right: 16,
+            paddingVertical: 10,
+            paddingHorizontal: 16,
+            borderRadius: 999,
+            backgroundColor: 'rgba(139,92,246,0.95)',
+            alignItems: 'center',
+          }}
+        >
+          <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>{giftBanner}</Text>
+        </View>
+      )}
+
+      {!!giftTarget && (
+        <View
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(6,5,16,0.92)',
+            justifyContent: 'center',
+            padding: 20,
+          }}
+        >
+          <View style={[styles.card, { maxHeight: '80%' }]}>
+            <Text style={styles.muted}>Send a gift to</Text>
+            <Text style={{ color: colors.text, fontSize: 20, fontWeight: '800', marginTop: 2 }}>
+              {giftTarget.displayName}
+            </Text>
+            <Text style={[styles.muted, { marginTop: 4 }]}>Your balance: 🪙 {coins.toLocaleString()}</Text>
+            <ScrollView style={{ marginTop: 12 }}>
+              {gifts.map((g) => (
+                <Pressable
+                  key={g.id}
+                  disabled={giftBusy === g.id || coins < g.coins}
+                  onPress={() => sendGift(g)}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 12,
+                    paddingVertical: 10,
+                    paddingHorizontal: 12,
+                    borderRadius: radius.sm,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    marginBottom: 8,
+                    opacity: coins < g.coins ? 0.4 : 1,
+                  }}
+                >
+                  <Text style={{ fontSize: 24 }}>{g.emoji}</Text>
+                  <Text style={{ color: colors.text, fontWeight: '600', flex: 1 }}>{g.name}</Text>
+                  <Text style={{ color: '#fde68a', fontWeight: '700' }}>🪙 {g.coins}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+            <Button title="Close" variant="ghost" onPress={() => setGiftTarget(null)} style={{ marginTop: 8 }} />
+          </View>
+        </View>
+      )}
 
       {call && (
         <View

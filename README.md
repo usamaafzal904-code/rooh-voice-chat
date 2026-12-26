@@ -25,6 +25,23 @@ rooh-voice-chat/
 | Call history | web + mobile |
 | Room list, create room, join/leave, private rooms, max participants | web + mobile |
 | Profile edit (display name, bio, avatar colour) | web + mobile |
+| **VIP system** — 4 paid levels (Bronze / Silver / Gold / Diamond) with badges, bigger room limits, higher daily bonus, VIP-only rooms | server + web + mobile |
+| **Coins** — balance, daily bonus, coin history, top-up packages, gifts (7 gifts, receiver gets 50% back) | server + web + mobile |
+| **Gift sending** in a voice room with a live gift banner for everyone in the room | web + mobile |
+
+### VIP levels
+
+| Level | Name | Price (coins / 30 days) | Daily bonus | Room limit |
+|---|---|---|---|---|
+| 0 | Member | free | 20 | 12 |
+| 1 | 🥉 VIP Bronze | 500 | 40 | 20 |
+| 2 | 🥈 VIP Silver | 1,500 | 80 | 30 |
+| 3 | 🥇 VIP Gold | 4,000 | 150 | 50 |
+| 4 | 💎 VIP Diamond | 10,000 | 300 | 100 |
+
+- New accounts get a **100 coin welcome bonus**.
+- VIP-only rooms can be created by VIP members and only joined by users at or above the room's minimum VIP level (enforced in the REST API **and** the Socket.IO join handler).
+- **Recharge is a demo top-up**: coins are credited instantly, no real payment is taken, and the order is stored with status `demo_completed`. Wire Stripe / Google Play Billing before charging real money.
 
 ## How the voice works
 
@@ -126,12 +143,19 @@ cd ../server && npm start     # serves API + web on :4000
 | POST | `/api/rooms/:id/leave` | ✅ | Leave room membership |
 | DELETE | `/api/rooms/:id` | ✅ owner | Delete room |
 | GET | `/api/calls/history` | ✅ | Recent 1-on-1 calls |
+| GET | `/api/economy/overview` | ✅ | Coins, VIP status, VIP levels, gifts, packages, transactions |
+| POST | `/api/economy/daily-bonus` | ✅ | Claim once-per-day coin bonus |
+| POST | `/api/economy/vip/upgrade` | ✅ | Buy the next VIP level with coins (30 days) |
+| POST | `/api/economy/recharge` | ✅ | Demo coin top-up (no real payment) |
+| POST | `/api/economy/gifts/send` | ✅ | Send a gift to a user (optionally in a room) |
+| GET | `/api/economy/gifts/recent` | ✅ | Recent gifts (global or `?roomId=`) |
+| GET | `/api/economy/transactions` | ✅ | Coin transaction history |
 
 ### Socket.IO events
 
-Client → server: `room:join`, `room:leave`, `room:mute`, `room:speaking`, `rtc:offer`, `rtc:answer`, `rtc:ice`, `call:invite`, `call:accept`, `call:reject`, `call:end`
+Client → server: `room:join`, `room:leave`, `room:mute`, `room:speaking`, `room:gift`, `rtc:offer`, `rtc:answer`, `rtc:ice`, `call:invite`, `call:accept`, `call:reject`, `call:end`
 
-Server → client: `room:members`, `room:peers`, `room:peer-joined`, `room:peer-left`, `room:speaking`, `rtc:offer`, `rtc:answer`, `rtc:ice`, `call:incoming`, `call:accepted`, `call:rejected`, `call:ended`
+Server → client: `room:members`, `room:peers`, `room:peer-joined`, `room:peer-left`, `room:speaking`, `room:gift`, `rtc:offer`, `rtc:answer`, `rtc:ice`, `call:incoming`, `call:accepted`, `call:rejected`, `call:ended`
 
 ## Tests
 

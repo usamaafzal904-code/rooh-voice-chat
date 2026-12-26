@@ -62,6 +62,14 @@ export interface User {
   bio: string;
   avatarColor: string;
   createdAt: string;
+  coins: number;
+  vipLevel: number;
+  vipName: string;
+  vipBadge: string;
+  vipColor: string;
+  vipExpiresAt: string | null;
+  vipPoints: number;
+  dailyBonusAvailable: boolean;
 }
 
 export interface Room {
@@ -70,12 +78,57 @@ export interface Room {
   description: string;
   topic: string;
   isPrivate: boolean;
+  vipOnly: boolean;
+  minVipLevel: number;
   maxParticipants: number;
   createdAt: string;
   owner: User;
   isMember: boolean;
   isOwner: boolean;
   liveCount: number;
+}
+
+export interface VipLevel {
+  level: number;
+  name: string;
+  badge: string;
+  color: string;
+  priceCoins: number;
+  dailyBonus: number;
+  roomLimit: number;
+  perks: string[];
+}
+
+export interface Gift {
+  id: string;
+  name: string;
+  emoji: string;
+  coins: number;
+}
+
+export interface CoinPackage {
+  id: string;
+  coins: number;
+  priceLabel: string;
+  bonus: number;
+}
+
+export interface CoinTransaction {
+  id: number;
+  amount: number;
+  type: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface EconomyOverview {
+  user: User;
+  vip: { level: number; info: VipLevel; levels: VipLevel[]; expiresAt: string | null; points: number };
+  gifts: Gift[];
+  packages: CoinPackage[];
+  transactions: CoinTransaction[];
+  dailyBonusAvailable: boolean;
+  dailyBonusAmount: number;
 }
 
 export interface RoomMember extends User {

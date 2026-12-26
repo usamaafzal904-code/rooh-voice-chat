@@ -1,5 +1,6 @@
 import db from './db.js';
 import { socketAuth, publicUser } from './auth.js';
+import { effectiveVipLevel, vipInfo } from './economy.js';
 import {
   roomPresence,
   addToRoom,
@@ -45,6 +46,10 @@ export function attachSignaling(io) {
       if (room.is_private && !isMember && room.owner_id !== user.id) {
         return ack?.({ error: 'This room is private' });
       }
+      const minVip = Number(room.min_vip_level) || 0;
+      if (minVip > 0 && effectiveVipLevel(user) < minVip) {
+        return ack?.({ error: `This room is for ${vipInfo(minVip).name} and above — upgrade your VIP to join` });
+      }
       if (!isMember) {
         if (getRoomMembers(id).length >= room.max_participants) return ack?.({ error: 'Room is full' });
         db.prepare('INSERT OR IGNORE INTO room_members (room_id, user_id, role) VALUES (?, ?, ?)').run(id, user.id, 'member');
@@ -89,6 +94,16 @@ export function attachSignaling(io) {
       const m = roomPresence.get(id)?.get(user.id);
       if (m) m.speaking = !!speaking;
       socket.to(`room:${id}`).emit('room:speaking', { roomId: id, userId: user.id, speaking: !!speaking });
+    });
+
+    // Gift animation broadcast — the coin transfer itself happens in the REST API.
+    socket.on('room:gift', ({ roomId, gift }) => {
+      const id = Number(roomId);
+      if (!gift) return;
+      io.to(`room:${id}`).emit('room:gift', {
+        roomId: id,
+        gift: { ...gift, fromUserId: user.id, fromName: user.display_name },
+      });
     });
 
     // ---- WebRTC relay (room mesh + 1-on-1 calls) ----

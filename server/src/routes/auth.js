@@ -2,6 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import db from '../db.js';
 import { signToken, publicUser, requireAuth } from '../auth.js';
+import { SIGNUP_BONUS } from '../economy.js';
 
 const router = Router();
 const AVATAR_COLORS = ['#7c5cff', '#ff5c8a', '#22c55e', '#f59e0b', '#06b6d4', '#ec4899', '#8b5cf6', '#14b8a6'];
@@ -36,6 +37,15 @@ router.post('/signup', (req, res) => {
       'INSERT INTO users (username, email, password_hash, display_name, avatar_color) VALUES (?, ?, ?, ?, ?)'
     )
     .run(username, email, hash, name, color);
+
+  // Welcome bonus so a new account can try gifts and VIP right away.
+  db.prepare('UPDATE users SET coins = ? WHERE id = ?').run(SIGNUP_BONUS, info.lastInsertRowid);
+  db.prepare('INSERT INTO coin_transactions (user_id, amount, type, note) VALUES (?, ?, ?, ?)').run(
+    info.lastInsertRowid,
+    SIGNUP_BONUS,
+    'signup_bonus',
+    'Welcome bonus'
+  );
 
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json({ token: signToken(user), user: publicUser(user) });
