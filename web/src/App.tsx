@@ -1,0 +1,128 @@
+import { BrowserRouter, Navigate, NavLink, Route, Routes, useNavigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from './lib/auth';
+import { Login } from './pages/Login';
+import { Signup } from './pages/Signup';
+import { Rooms } from './pages/Rooms';
+import { VoiceRoom } from './pages/VoiceRoom';
+import { Profile } from './pages/Profile';
+import { Avatar } from './components/Avatar';
+
+function TopBar() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  if (!user) return null;
+
+  return (
+    <header className="topbar">
+      <NavLink to="/rooms" className="brand">
+        <span className="brand-mark">🎙</span>
+        <span className="brand-text">Rooh</span>
+      </NavLink>
+      <nav className="nav-links">
+        <NavLink to="/rooms" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+          Rooms
+        </NavLink>
+        <NavLink to="/profile" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+          Profile
+        </NavLink>
+      </nav>
+      <div className="topbar-spacer" />
+      <NavLink to="/profile" className="user-chip">
+        <Avatar name={user.displayName} color={user.avatarColor} size="sm" />
+        <span className="chip-name">{user.displayName}</span>
+      </NavLink>
+      <button
+        className="btn btn-ghost btn-sm"
+        onClick={() => {
+          logout();
+          navigate('/login');
+        }}
+      >
+        Log out
+      </button>
+    </header>
+  );
+}
+
+function RequireAuth({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="loading-page">
+        <span className="spinner" />
+        <span>Loading…</span>
+      </div>
+    );
+  }
+  if (!user) return <Navigate to="/login" replace />;
+  return <>{children}</>;
+}
+
+function PublicOnly({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  if (loading) return null;
+  if (user) return <Navigate to="/rooms" replace />;
+  return <>{children}</>;
+}
+
+function Shell() {
+  return (
+    <div className="app-shell">
+      <TopBar />
+      <Routes>
+        <Route path="/" element={<Navigate to="/rooms" replace />} />
+        <Route
+          path="/login"
+          element={
+            <PublicOnly>
+              <Login />
+            </PublicOnly>
+          }
+        />
+        <Route
+          path="/signup"
+          element={
+            <PublicOnly>
+              <Signup />
+            </PublicOnly>
+          }
+        />
+        <Route
+          path="/rooms"
+          element={
+            <RequireAuth>
+              <Rooms />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/rooms/:id"
+          element={
+            <RequireAuth>
+              <VoiceRoom />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <RequireAuth>
+              <Profile />
+            </RequireAuth>
+          }
+        />
+        <Route path="*" element={<Navigate to="/rooms" replace />} />
+      </Routes>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <Shell />
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}
