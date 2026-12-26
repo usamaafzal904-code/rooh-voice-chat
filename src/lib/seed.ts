@@ -26,12 +26,8 @@ export const DEFAULT_AUTH: Auth = {
   roomId: null,
 };
 
-export const SEED_ROOMS: Room[] = [
-  { id: 'r1', roomNo: '10014225', name: 'PK Official CS Room', topic: 'PK CS · sab aa jao', hostName: 'Kayla', listeners: 42, vipOnly: false, coinPerMin: 0, isLive: true, target: 5_000_000, targetProgress: 1_250_000, targetReward: 500_000, micCount: 8, mode: 'friends', theme: 'default' },
-  { id: 'r2', roomNo: '10021807', name: 'سرکودها باؤس', topic: 'Raat ke 2 baje wali baatein 🌙', hostName: 'Bilal', listeners: 18, vipOnly: false, coinPerMin: 0, isLive: true, target: 3_000_000, targetProgress: 900_000, targetReward: 300_000, micCount: 20, mode: 'event', theme: 'default' },
-  { id: 'r3', roomNo: '10030112', name: 'VIP Gold Room', topic: 'Sirf VIP members ke liye', hostName: 'Hina', listeners: 9, vipOnly: true, coinPerMin: 0, isLive: true, target: 9_000_000, targetProgress: 0, targetReward: 1_000_000, micCount: 10, mode: 'friends', theme: 'halloween' },
-  { id: 'r4', roomNo: '10040551', name: 'Music & Mic', topic: 'Gaana bajao, mic pakro', hostName: 'Zain', listeners: 0, vipOnly: false, coinPerMin: 0, isLive: false, target: 2_000_000, targetProgress: 0, targetReward: 200_000, micCount: 8, mode: 'friends', theme: 'default' },
-];
+/** No city/demo rooms are preloaded. Each user creates their own room. */
+export const SEED_ROOMS: Room[] = [];
 
 export const SEED_USERS: User[] = [
   { id: 'u1', uid: '10014225', name: 'Ayesha', emoji: '🌸', coins: 1200, vipTier: 'vip2', vipUntil: null, isAdmin: false, joinedAt: new Date().toISOString(), charm: 273_700_000, fans: 1200, following: 34 },
