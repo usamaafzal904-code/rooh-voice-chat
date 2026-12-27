@@ -1,9 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { radius, spacing, useColors } from '@/constants/theme';
-import { timeAgo, useNotifications } from '@/lib/store';
+import { api, type Notification } from '@/lib/api';
+import { timeAgo } from '@/lib/store';
 
 const ICONS: Record<string, 'megaphone' | 'gift' | 'people' | 'receipt'> = {
   system: 'megaphone',
@@ -14,10 +17,32 @@ const ICONS: Record<string, 'megaphone' | 'gift' | 'people' | 'receipt'> = {
 
 export default function MessagesScreen() {
   const colors = useColors();
-  const [notifications, setNotifications] = useNotifications();
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  function markRead(id: string) {
-    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+  const load = useCallback(async () => {
+    try {
+      const res = await api.get<{ notifications: Notification[] }>('/api/notifications');
+      setNotifications(res.notifications);
+    } catch {
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  async function markAllRead() {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    try {
+      await api.post('/api/notifications/read');
+    } catch {}
   }
 
   return (
@@ -26,22 +51,43 @@ export default function MessagesScreen() {
         data={notifications}
         keyExtractor={(n) => n.id}
         contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              load();
+            }}
+            tintColor={colors.primary}
+          />
+        }
         ListHeaderComponent={
           <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.text }]}>Messages</Text>
-            <Text style={[styles.sub, { color: colors.muted }]}>Notices, rewards and family updates</Text>
+            <View style={styles.headerRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.title, { color: colors.text }]}>Messages</Text>
+                <Text style={[styles.sub, { color: colors.muted }]}>Notices, rewards and order updates</Text>
+              </View>
+              {notifications.some((n) => !n.read) ? (
+                <Pressable onPress={markAllRead} accessibilityRole="button">
+                  <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '700' }}>Mark all read</Text>
+                </Pressable>
+              ) : null}
+            </View>
           </View>
         }
         ListEmptyComponent={
-          <View style={styles.empty}>
-            <Ionicons name="chatbubbles-outline" size={40} color={colors.muted} />
-            <Text style={{ color: colors.muted }}>Abhi koi message nahi.</Text>
-          </View>
+          loading ? (
+            <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.xl }} />
+          ) : (
+            <View style={styles.empty}>
+              <Ionicons name="chatbubbles-outline" size={40} color={colors.muted} />
+              <Text style={{ color: colors.muted }}>Abhi koi message nahi.</Text>
+            </View>
+          )
         }
         renderItem={({ item }) => (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => markRead(item.id)}
+          <View
             style={[
               styles.item,
               {
@@ -60,7 +106,7 @@ export default function MessagesScreen() {
               <Text style={[styles.body, { color: colors.muted }]}>{item.body}</Text>
             </View>
             {!item.read ? <View style={[styles.dot, { backgroundColor: colors.primary }]} /> : null}
-          </Pressable>
+          </View>
         )}
       />
     </SafeAreaView>
@@ -71,6 +117,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.sm },
   header: { gap: 2, marginBottom: spacing.sm },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   title: { fontSize: 22, fontWeight: '800' },
   sub: { fontSize: 12 },
   item: {

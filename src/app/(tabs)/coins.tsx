@@ -1,24 +1,65 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRouter } from 'expo-router';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { radius, spacing, useColors } from '@/constants/theme';
-import { COIN_PACKAGES, SEED_AGENTS } from '@/lib/seed';
-import { formatCoins, timeAgo, useCoins, useOrders } from '@/lib/store';
+import { api, type Agent, type Order } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { COIN_PACKAGES } from '@/lib/seed';
+import { formatCoins, timeAgo } from '@/lib/store';
 
 export default function CoinsScreen() {
   const colors = useColors();
   const router = useRouter();
-  const [coins] = useCoins();
-  const [orders] = useOrders();
+  const { user, refresh } = useAuth();
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [a, o] = await Promise.all([
+        api.get<{ agents: Agent[] }>('/api/agents'),
+        api.get<{ orders: Order[] }>('/api/orders'),
+      ]);
+      setAgents(a.agents);
+      setOrders(o.orders);
+      setError(null);
+    } catch (e: any) {
+      setError(e?.message || 'Data load nahi hua');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+      refresh();
+    }, [load, refresh]),
+  );
 
   return (
     <SafeAreaView edges={['top']} style={[styles.root, { backgroundColor: colors.background }]}>
       <FlatList
-        data={SEED_AGENTS}
+        data={agents}
         keyExtractor={(a) => a.id}
         contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              load();
+            }}
+            tintColor={colors.primary}
+          />
+        }
         ListHeaderComponent={
           <View style={styles.header}>
             <Text style={[styles.title, { color: colors.text }]}>Rooh Coins</Text>
@@ -27,7 +68,9 @@ export default function CoinsScreen() {
               <Text style={[styles.balanceLabel, { color: colors.muted }]}>Your balance</Text>
               <View style={styles.balanceRow}>
                 <Ionicons name="cash" size={26} color={colors.primary} />
-                <Text style={[styles.balanceValue, { color: colors.text }]}>{formatCoins(coins)}</Text>
+                <Text style={[styles.balanceValue, { color: colors.text }]}>
+                  {formatCoins(user?.coins ?? 0)}
+                </Text>
               </View>
               <Text style={[styles.balanceNote, { color: colors.muted }]}>
                 Coins sirf official Rooh Coins agents se milte hain. App mein koi online payment
@@ -59,7 +102,11 @@ export default function CoinsScreen() {
               Agent ko payment bhejein (JazzCash / Easypaisa), transaction ID darj karein — agent
               confirm karega aur coins aapke balance mein add ho jayenge.
             </Text>
+            {error ? <Text style={{ color: colors.danger, fontSize: 12 }}>{error}</Text> : null}
           </View>
+        }
+        ListEmptyComponent={
+          loading ? <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.lg }} /> : null
         }
         renderItem={({ item }) => (
           <Pressable

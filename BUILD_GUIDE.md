@@ -1,16 +1,98 @@
-# Rooh Voice Chat — apne phone par app kaise layein
+# Rooh Voice Chat — real app: backend + APK guide
 
-Yeh folder **Rooh Voice Chat** ka poora source code hai (Expo / React Native app, package id
-`com.rooh.voicechat`). Yahan installable APK nahi bana: Android/iOS app ko build aur sign karna
-parta hai, aur woh build aapke apne free Expo account se hota hai.
+Is folder mein **Rooh Voice Chat** ka poora source code hai (Expo / React Native, package id
+`com.rooh.voicechat`). App ab **real** hai: asli accounts, asli multi-user voice rooms (WebRTC
+audio), live chat, gifts, Rooh Coins ka offline agent system, aur invite link — sab ek backend
+se chalta hai.
 
-Neeche ke steps ke liye ek computer chahiye (Windows, macOS ya Linux) jis par **Node.js 20 ya
-us se naya** ho (https://nodejs.org). Android Studio, Java ya Mac ki zaroorat nahi.
+Do hisse hain:
 
-## Android: installable APK banayein (free)
+1. **`rooh-voice-chat-backend/`** — Node.js server (REST + Socket.IO + WebRTC signalling).
+   Isay kisi bhi free host par chalayein (Render / Railway / apna VPS).
+2. **`rooh-voice-chat/`** (yeh folder) — mobile app. Isay apne free Expo account se APK banayein.
 
-1. Free account banayein: https://expo.dev/signup
-2. Is folder ko unzip karein, usme terminal kholein aur chalayein:
+---
+
+## Step 1 — Backend chalayein (5 minute)
+
+Backend ko internet par hona chahiye taake doosre phone us se connect kar sakein.
+
+### Option A: Render.com (free, sab se aasan)
+
+1. https://render.com par free account banayein.
+2. **New → Web Service** → apna GitHub repo connect karein (jis branch par backend push hua hai).
+3. Settings:
+   - **Root Directory:** `rooh-voice-chat-backend`
+   - **Build Command:** `npm install`
+   - **Start Command:** `npm start`
+   - **Instance Type:** Free
+4. **Environment variables** add karein:
+
+   | Key | Value |
+   |---|---|
+   | `JWT_SECRET` | koi lamba random string (e.g. 40 random characters) |
+   | `PUBLIC_URL` | apna Render URL, e.g. `https://rooh-backend.onrender.com` |
+   | `ADMIN_EMAIL` | `usama.afzal.904@gmail.com` |
+   | `ADMIN_PASSWORD` | apna strong admin password |
+   | `APK_URL` | (baad mein) APK ka direct link — invite page par "Download APK" button ke liye |
+
+5. Deploy ke baad `https://<your-service>.onrender.com/health` kholein — `{"ok":true}` aana chahiye.
+
+> **Free plan note:** Render ka free instance 15 minute inactivity ke baad so jata hai; pehla
+> request 30–60 second le sakta hai. App phir bhi connect ho jayega. Hamesha on rakhna ho to
+> paid plan ya apna VPS.
+
+### Option B: apna VPS / computer
+
+```bash
+cd rooh-voice-chat-backend
+npm install
+cp .env.example .env      # phir .env edit karein
+npm start
+```
+
+Server port 4000 par sunta hai. Internet se reachable karne ke liye reverse proxy (nginx/Caddy)
+ya tunnel (e.g. `cloudflared tunnel --url http://localhost:4000`) use karein, aur `PUBLIC_URL`
+us public address par set karein.
+
+### Pehli baar chalne par kya banta hai
+
+- Admin account (`ADMIN_EMAIL` / `ADMIN_PASSWORD`)
+- 3 sample **Rooh Coins agents**:
+  - `usman@rooh.app` / `rooh-agent-123`
+  - `sana@rooh.app` / `rooh-agent-123`
+  - `bilal@rooh.app` / `rooh-agent-123`
+- 6 sample voice rooms
+
+**Zaroori:** production mein in agent passwords ko badal dein (ya naye agents banayein aur purane
+disable kar dein). Naya agent banane ke liye admin se:
+
+```bash
+curl -X POST https://<your-backend>/api/admin/agents \
+  -H "Authorization: Bearer <admin token>" -H "Content-Type: application/json" \
+  -d '{"name":"Rooh Coins — Ali","email":"ali@rooh.app","password":"strong-pass","city":"Multan","rate":100,"paymentName":"Ali Raza","jazzcash":"03xx-xxxxxxx","easypaisa":"03xx-xxxxxxx"}'
+```
+
+Admin token lene ke liye `POST /api/auth/login` with `{"email":"<ADMIN_EMAIL>","password":"<ADMIN_PASSWORD>"}`.
+
+---
+
+## Step 2 — App ko backend se jodein aur APK banayein
+
+Zaroori: ek computer (Windows/macOS/Linux) jis par **Node.js 20 ya naya** ho
+(https://nodejs.org). Android Studio / Java ki zaroorat nahi.
+
+1. Free Expo account: https://expo.dev/signup
+2. `rooh-voice-chat` folder mein terminal kholein.
+3. `.env` file banayein (`.env.example` copy karke) aur apna backend URL likhein:
+
+   ```
+   EXPO_PUBLIC_API_URL=https://rooh-backend.onrender.com
+   ```
+
+   (Aakhir mein `/` na lagayein. Yeh value app ke andar chali jati hai — koi secret na rakhein.)
+
+4. Chalayein:
 
    ```bash
    npm install
@@ -20,56 +102,115 @@ us se naya** ho (https://nodejs.org). Android Studio, Java ya Mac ki zaroorat na
    eas build --platform android --profile preview
    ```
 
-   - `eas init` pehli baar project ko aapke account se link karta hai; **Yes** dabayein.
-   - Jab naya Android keystore banane ka pooche, **Yes** dabayein. Expo usay save rakhta hai,
-     is liye har agla build usi key se sign hota hai aur update ki tarah install hota hai.
-3. Build Expo ke cloud par chalta hai. Free account low-priority queue mein hota hai, busy
-   time par ek ghante se zyada lag sakta hai.
-   Jab build khatam ho, terminal aur expo.dev par ek link aur QR code aata hai. Usay apne
-   Android phone par kholein, `.apk` download karein aur install karein (Android pooche to
-   browser ko "install unknown apps" ki permission dein).
+   - `eas init` pehli baar project ko aapke account se link karta hai — **Yes**.
+   - Naya Android keystore banane ka pooche — **Yes**. Expo usay save rakhta hai, is liye agla
+     build usi key se sign hota hai aur update ki tarah install hota hai.
+   - `eas.json` mein `preview` profile pehle se `buildType: apk` hai, is liye APK milega.
 
-Free plan mein mahine ke kuch builds milte hain (Android ke taqreeban 15, dekhein
-https://expo.dev/pricing).
+5. Build Expo ke cloud par chalta hai (free account low-priority queue; busy time par ek ghante
+   se zyada). Khatam hone par terminal aur expo.dev par link + QR code aata hai. Usay Android
+   phone par kholein, `.apk` download karein aur install karein (Android pooche to browser ko
+   "install unknown apps" permission dein).
 
-## iPhone aur app stores (optional)
+6. APK ka direct link mil jaye to usay backend ke `APK_URL` environment variable mein daal dein
+   — phir invite link kholne wale ko seedha "Download APK" button dikhega.
 
-- **iPhone** ke liye Apple Developer Program membership chahiye (99 USD/saal). Phir
-  `eas build --platform ios --profile production` aur `eas submit --platform ios` chalayein,
-  aur TestFlight se install karein. Tafseel: https://docs.expo.dev/submit/ios/
-- **Google Play** ke liye developer account chahiye (one-time 25 USD). Phir
-  `eas build --platform android --profile production` aur `eas submit --platform android`.
-  Tafseel: https://docs.expo.dev/submit/android/
+> **Yeh build Expo Go mein nahi chalega.** Voice (WebRTC) native code hai, is liye APK zaroori
+> hai. `npx expo start` sirf development ke liye hai (dev build ke saath).
 
-## App mein kya hai
+---
 
-- **Party tab**: voice chat rooms ki list, categories (Popular, New, Music, Family, Games,
-  Chill), room cards par listeners aur seats.
-- **Room screen**: 8 mic seats, mic par baithna / mic chhorna, mute, live chat, gifts
-  (Rose, Heart, Crown, Sports Car, Castle) jo Rooh Coins se bheje jate hain.
-- **Coins tab**: aapka Rooh Coins balance, coin packages (Rs mein), aur **Rooh Coins agents**
-  ki list. Koi online payment gateway nahi hai — agent ko JazzCash/Easypaisa se payment
-  bhejein, Transaction ID (TID) darj karein, agent confirm kare to coins balance mein add ho
-  jate hain. Har order aur coin history save rehti hai.
-- **Discover tab**: country ke hisab se rooms.
-- **Message tab**: notices, rewards, family updates.
-- **My tab**: profile (naam, bio, level, VIP), coin history, aur agent se coins lene ka link.
+## Step 3 — Invite link kaise kaam karta hai
 
-Sab data phone par (AsyncStorage) save hota hai. Abhi rooms, agents aur messages sample data
-hain — asli users aur live voice ke liye ek backend chahiye hoga (neeche dekhein).
+- Har user ka apna **invite code** hota hai (My tab → "Invite friends").
+- Wahan se **Share invite** dabayein — WhatsApp/SMS par yeh message jata hai:
+  `Rooh Voice Chat par aa jao! Mera invite code: ABCD1234` + link
+  `https://<your-backend>/invite/ABCD1234`
+- Link kholne par ek simple page aata hai jis par invite code, "Download APK" (agar `APK_URL` set
+  hai) aur "App mein kholen" button hota hai. "App mein kholen" app ko seedha sign-up screen par
+  le jata hai aur code pehle se bhar deta hai.
+- Naya user us code se sign-up kare to:
+  - naye user ko **500 Rooh Coins** welcome bonus
+  - invite karne wale ko **100 Rooh Coins** bonus
+  - dono ko notification
 
-## Settings jo aap ko bharni par sakti hain
+---
 
-- `.env.example` → `.env` banayein aur `EXPO_PUBLIC_API_URL` bharein agar app kisi server se
-  baat kare. `.env` ki values app ke andar chali jati hain aur koi bhi parh sakta hai:
-  wahan passwords ya secret keys kabhi na rakhein.
-- `app.json` → `name` (icon ke neeche dikhne wala naam), `version`, aur `assets/images/` ke
-  icon files.
-- Asli live voice chat aur multi-user rooms ke liye ek backend (jaise Agora, Zego ya apna
-  WebSocket server) chahiye — abhi app ka voice/room hissa local demo hai.
+## App mein kya kya hai
+
+- **Sign up / Login** — asli accounts (email + password, bcrypt hash, JWT session).
+- **Party tab** — sab rooms server se aate hain (live listener count), categories, **naya room
+  banane ka button** (jo user banaye woh host hota hai).
+- **Room screen** — 8 mic seats; seat par tap karke mic lein (microphone permission maangta hai),
+  mic chhorne ke liye dobara tap; mute/unmute; **live chat**; **gifts** (Rose, Heart, Crown,
+  Sports Car, Castle) jo Rooh Coins se kate jaate hain aur sab ko dikhte hain.
+- **Voice** — WebRTC mesh: jo log mic seat par hain unki awaaz baaki sab ko aati hai. Ek room
+  mein taqreeban 6–8 log tak aaram se chalega (mesh ki hadd).
+- **Coins tab** — asli balance, coin packages, **Rooh Coins agents** ki list (server se).
+  Koi online payment gateway nahi.
+- **Agent screen** — agent ka JazzCash/Easypaisa number, package chunein, payment ke baad
+  Transaction ID (TID) darj karein → order "Pending" ban jata hai.
+- **Agent orders screen** (sirf agent/admin account par dikhta hai) — agent payment verify karke
+  **Confirm** kare to coins user ke asli balance mein add ho jate hain; **Cancel** kare to order
+  cancel. Har cheez ledger aur notification mein record hoti hai.
+- **Discover tab** — country ke hisab se rooms.
+- **Message tab** — notifications (rewards, order updates, invite bonus).
+- **My tab** — profile edit, coin history, invite friends, agent orders (agent ke liye), logout.
+
+---
+
+## Backend API (reference)
+
+| Method | Path | Kaam |
+|---|---|---|
+| POST | `/api/auth/register` | sign up (optional `inviteCode`) |
+| POST | `/api/auth/login` | login → token |
+| GET | `/api/me` | apna profile + invited users |
+| PATCH | `/api/me` | naam/bio update |
+| GET | `/api/invite` | invite code, link, invited list |
+| GET | `/invite/:code` | public invite page (browser) |
+| GET | `/api/rooms` | rooms list |
+| POST | `/api/rooms` | naya room |
+| GET | `/api/rooms/:id` | room detail |
+| GET | `/api/rooms/:id/messages` | chat history |
+| GET | `/api/agents` | agents list |
+| GET | `/api/agents/:id` | agent detail |
+| POST | `/api/orders` | coin order (agentId, coins, tid) |
+| GET | `/api/orders` | apne orders |
+| GET | `/api/agent/orders` | agent ke orders |
+| POST | `/api/orders/:id/confirm` | agent confirm → coins add |
+| POST | `/api/orders/:id/cancel` | agent cancel |
+| GET | `/api/ledger` | coin history |
+| GET | `/api/notifications` | notifications |
+| POST | `/api/notifications/read` | sab read mark |
+| POST | `/api/admin/agents` | admin naya agent banaye |
+
+Socket.IO events: `room:join`, `room:leave`, `room:state`, `room:history`, `seat:take`,
+`seat:leave`, `seat:mute`, `chat:send`, `chat:message`, `gift:send`, `coins:update`,
+`rtc:signal`, `rtc:peers`.
+
+---
 
 ## Kya check hua aur kya nahi
 
-Delivery se pehle check hua: code type-check hota hai aur Android ka JavaScript bundle compile
-hota hai. Check nahi hua: asli phone par chalana. Install ke baad app test karein, aur koi
-masla ho to screenshot ke saath batayein.
+**Check hua (is build se pehle):**
+- Backend ka poora flow script se test hua: signup, invite code se signup + bonus, room join,
+  seat lena, chat, gift (coins katna), order place, agent confirm, coins add, ledger, notifications.
+- App ka TypeScript type-check pass hua.
+- Android ka JavaScript bundle compile hua (`expo export --platform android`).
+- Expo config prebuild check pass hua (WebRTC plugin + permissions).
+
+**Check nahi hua:**
+- Asli phone par install aur do phone ke darmiyan live audio — yeh aapke APK build ke baad test
+  karna hoga. Agar awaaz na aaye to pehle check karein: dono phone par mic permission di hai,
+  dono ek hi room mein hain, aur backend reachable hai.
+- Render/Railway par deploy — aapke account se hoga.
+
+## Masla ho to
+
+- **"Backend address set nahi hai"** → `.env` mein `EXPO_PUBLIC_API_URL` bharein aur build dobara
+  karein (env build time par bake hoti hai).
+- **Login par network error** → backend URL browser mein `/health` se check karein; Render free
+  instance soya ho to pehla request 30–60s le sakta hai.
+- **Awaaz nahi aa rahi** → mic permission, aur dono users ka ek hi room mein hona zaroori hai.
+- **Coins add nahi hue** → agent account se login karke "Agent orders" → Confirm dabayein.

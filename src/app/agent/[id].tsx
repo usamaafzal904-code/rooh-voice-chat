@@ -1,69 +1,87 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button, Card, TextField } from '@/components/ui';
 import { radius, spacing, useColors } from '@/constants/theme';
-import { COIN_PACKAGES, SEED_AGENTS } from '@/lib/seed';
-import { formatCoins, newId, useCoins, useLedger, useOrders } from '@/lib/store';
+import { api, type Agent, type Order } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { COIN_PACKAGES } from '@/lib/seed';
+import { formatCoins, timeAgo } from '@/lib/store';
 
 export default function AgentScreen() {
   const colors = useColors();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const agent = useMemo(() => SEED_AGENTS.find((a) => a.id === id) ?? SEED_AGENTS[0], [id]);
+  const { user, refresh } = useAuth();
 
-  const [coins, setCoins] = useCoins();
-  const [orders, setOrders] = useOrders();
-  const [, setLedger] = useLedger();
-
+  const [agent, setAgent] = useState<Agent | null>(null);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
   const [pkgId, setPkgId] = useState(COIN_PACKAGES[0].id);
   const [tid, setTid] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [placed, setPlaced] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const [a, o] = await Promise.all([
+        api.get<{ agent: Agent }>(`/api/agents/${id}`),
+        api.get<{ orders: Order[] }>('/api/orders'),
+      ]);
+      setAgent(a.agent);
+      setOrders(o.orders.filter((x) => x.agentId === id));
+    } catch (e: any) {
+      setError(e?.message || 'Agent load nahi hua');
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const pkg = COIN_PACKAGES.find((p) => p.id === pkgId) ?? COIN_PACKAGES[0];
   const totalCoins = pkg.coins + pkg.bonus;
 
-  function placeOrder() {
+  async function placeOrder() {
     const clean = tid.trim();
     if (clean.length < 4) {
       setError('Transaction ID kam se kam 4 characters ka hona chahiye.');
       return;
     }
     setError(null);
-    setOrders((prev) => [
-      {
-        id: newId('ord'),
-        agentId: agent.id,
-        agentName: agent.name,
-        coins: totalCoins,
-        price: pkg.price,
-        tid: clean,
-        status: 'pending',
-        createdAt: Date.now(),
-      },
-      ...prev,
-    ]);
-    setTid('');
-    setPlaced(true);
+    setBusy(true);
+    try {
+      await api.post('/api/orders', { agentId: id, coins: totalCoins, tid: clean });
+      setTid('');
+      setPlaced(true);
+      await load();
+    } catch (e: any) {
+      setError(e?.message || 'Order nahi hua');
+    } finally {
+      setBusy(false);
+    }
   }
 
-  function confirmOrder(orderId: string) {
-    const order = orders.find((o) => o.id === orderId);
-    if (!order || order.status !== 'pending') return;
-    setOrders((prev) =>
-      prev.map((o) => (o.id === orderId ? { ...o, status: 'confirmed' } : o)),
+  if (loading) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color={colors.primary} />
+      </View>
     );
-    setCoins((c) => c + order.coins);
-    setLedger((l) => [
-      { id: newId('l'), type: 'in', amount: order.coins, note: `Agent ${order.agentName} · TID ${order.tid}`, at: Date.now() },
-      ...l,
-    ]);
   }
 
-  const myOrders = orders.filter((o) => o.agentId === agent.id);
+  if (!agent) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.background, padding: spacing.md }}>
+        <Text style={{ color: colors.danger }}>{error ?? 'Agent nahi mila'}</Text>
+      </View>
+    );
+  }
 
   return (
     <ScrollView
@@ -145,39 +163,55 @@ export default function AgentScreen() {
           error={error}
           hint="Payment ke baad JazzCash/Easypaisa app se TID copy karein."
         />
-        <Button title="Submit order" icon="checkmark-circle" onPress={placeOrder} />
+        <Button
+          title={busy ? 'Submitting…' : 'Submit order'}
+          icon="checkmark-circle"
+          onPress={placeOrder}
+          disabled={busy}
+        />
         {placed ? (
           <Text style={[styles.placed, { color: colors.success }]}>
-            Order darj ho gaya. Agent payment verify karega — confirm hone par neeche
-            &quot;Confirm received&quot; dabayein aur coins add ho jayenge.
+            Order darj ho gaya. Agent payment verify karega — confirm hone par coins aapke balance
+            mein add ho jayenge.
           </Text>
         ) : null}
       </Card>
 
-      {myOrders.length > 0 ? (
+      {orders.length > 0 ? (
         <Card>
           <Text style={[styles.section, { color: colors.text }]}>Orders with this agent</Text>
-          {myOrders.map((o) => (
+          {orders.map((o) => (
             <View key={o.id} style={[styles.order, { borderColor: colors.border }]}>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.orderTitle, { color: colors.text }]}>
                   {formatCoins(o.coins)} coins · Rs {o.price}
                 </Text>
-                <Text style={[styles.orderMeta, { color: colors.muted }]}>TID {o.tid}</Text>
+                <Text style={[styles.orderMeta, { color: colors.muted }]}>
+                  TID {o.tid} · {timeAgo(o.createdAt)}
+                </Text>
               </View>
-              {o.status === 'pending' ? (
-                <Button title="Confirm received" onPress={() => confirmOrder(o.id)} />
-              ) : (
-                <Text style={[styles.status, { color: colors.success }]}>Confirmed</Text>
-              )}
+              <Text
+                style={[
+                  styles.status,
+                  {
+                    color:
+                      o.status === 'confirmed'
+                        ? colors.success
+                        : o.status === 'cancelled'
+                          ? colors.danger
+                          : colors.primary,
+                  },
+                ]}>
+                {o.status === 'confirmed' ? 'Confirmed' : o.status === 'cancelled' ? 'Cancelled' : 'Pending'}
+              </Text>
             </View>
           ))}
         </Card>
       ) : null}
 
       <Text style={[styles.footer, { color: colors.muted }]}>
-        Balance: {formatCoins(coins)} Rooh Coins. App mein koi online payment gateway nahi hai —
-        coins sirf agent ke through add hote hain.
+        Balance: {formatCoins(user?.coins ?? 0)} Rooh Coins. App mein koi online payment gateway
+        nahi hai — coins sirf agent ke through add hote hain.
       </Text>
       <Button title="Back to coins" variant="secondary" onPress={() => router.back()} />
     </ScrollView>

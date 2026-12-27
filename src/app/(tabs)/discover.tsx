@@ -1,12 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { RoomCard } from '@/components/room-card';
 import { radius, spacing, useColors } from '@/constants/theme';
-import { SEED_ROOMS } from '@/lib/seed';
+import { api, type Room } from '@/lib/api';
 
 const COUNTRIES = ['All', 'PK', 'IN'];
 
@@ -14,16 +14,31 @@ export default function DiscoverScreen() {
   const colors = useColors();
   const router = useRouter();
   const [country, setCountry] = useState('All');
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const rooms = useMemo(
-    () => (country === 'All' ? SEED_ROOMS : SEED_ROOMS.filter((r) => r.country === country)),
-    [country],
+  const load = useCallback(async () => {
+    try {
+      const res = await api.get<{ rooms: Room[] }>('/api/rooms');
+      setRooms(res.rooms);
+    } catch {
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
   );
+
+  const shown = country === 'All' ? rooms : rooms.filter((r) => r.country === country);
 
   return (
     <SafeAreaView edges={['top']} style={[styles.root, { backgroundColor: colors.background }]}>
       <FlatList
-        data={rooms}
+        data={shown}
         keyExtractor={(r) => r.id}
         numColumns={2}
         columnWrapperStyle={styles.col}
@@ -56,10 +71,14 @@ export default function DiscoverScreen() {
           </View>
         }
         ListEmptyComponent={
-          <View style={styles.empty}>
-            <Ionicons name="compass-outline" size={40} color={colors.muted} />
-            <Text style={{ color: colors.muted }}>Koi room nahi mila.</Text>
-          </View>
+          loading ? (
+            <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.xl }} />
+          ) : (
+            <View style={styles.empty}>
+              <Ionicons name="compass-outline" size={40} color={colors.muted} />
+              <Text style={{ color: colors.muted }}>Koi room nahi mila.</Text>
+            </View>
+          )
         }
         renderItem={({ item }) => (
           <RoomCard room={item} onPress={() => router.push(`/room/${item.id}`)} />

@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { radius, spacing, useColors } from '@/constants/theme';
-import type { Room } from '@/lib/types';
+import type { Room } from '@/lib/api';
 
 type Props = {
   room: Room;

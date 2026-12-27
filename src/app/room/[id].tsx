@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -15,88 +16,148 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { radius, spacing, useColors } from '@/constants/theme';
-import { GIFTS, SEED_ROOMS } from '@/lib/seed';
-import { formatCoins, newId, useCoins, useLedger, useProfile } from '@/lib/store';
-import type { Seat } from '@/lib/types';
+import { api, type ChatMessage, type Room } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { GIFTS } from '@/lib/seed';
+import { getSocket } from '@/lib/socket';
+import { formatCoins } from '@/lib/store';
+import { useVoiceRoom } from '@/lib/voice';
 
-type ChatMsg = { id: string; who: string; text: string; system?: boolean };
+type Participant = { socketId: string; userId: string; name: string; seat: number | null; muted: boolean };
 
 export default function RoomScreen() {
   const colors = useColors();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const room = useMemo(() => SEED_ROOMS.find((r) => r.id === id) ?? SEED_ROOMS[0], [id]);
+  const roomId = String(id);
+  const { user, setUser } = useAuth();
 
-  const [profile] = useProfile();
-  const [coins, setCoins] = useCoins();
-  const [, setLedger] = useLedger();
-
-  const [seats, setSeats] = useState<Seat[]>(room.seats);
-  const [onMic, setOnMic] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const [giftOpen, setGiftOpen] = useState(false);
+  const [room, setRoom] = useState<Room | null>(null);
+  const [participants, setParticipants] = useState<Participant[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
-  const [messages, setMessages] = useState<ChatMsg[]>([
-    { id: 'm1', who: 'system', text: `Welcome to ${room.title}`, system: true },
-    { id: 'm2', who: room.hostName, text: 'Assalam o Alaikum! Mic free hai, aa jao.' },
-  ]);
+  const [giftOpen, setGiftOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [mySocketId, setMySocketId] = useState<string | null>(null);
+  const [muted, setMutedState] = useState(false);
+  const [connecting, setConnecting] = useState(true);
+  const listRef = useRef<FlatList<ChatMessage>>(null);
 
-  const mySeat = seats.find((s) => s.name === profile.name);
+  const socket = useMemo(() => getSocket(), []);
+  const voice = useVoiceRoom(socket, roomId, mySocketId);
 
-  function toggleMic() {
-    if (onMic) {
-      setSeats((prev) => prev.map((s) => (s.name === profile.name ? { ...s, name: null } : s)));
-      setOnMic(false);
-      setMuted(false);
-      return;
-    }
-    const free = seats.find((s) => !s.name);
-    if (!free) {
-      setMessages((m) => [
-        ...m,
-        { id: newId('m'), who: 'system', text: 'Saari seats bhri hain.', system: true },
+  const mySeat = room?.seats.find((s) => s.userId === user?.id) ?? null;
+  const onMic = !!mySeat;
+
+  // ---- socket wiring
+  useEffect(() => {
+    let alive = true;
+    const onConnect = () => {
+      if (!alive) return;
+      setMySocketId(socket.id ?? null);
+      socket.emit('room:join', { roomId });
+    };
+    const onState = (payload: { room: Room; participants: Participant[] }) => {
+      if (!alive) return;
+      setRoom(payload.room);
+      setParticipants(payload.participants);
+      setConnecting(false);
+      voice.syncPeers(payload.participants.map((p) => p.socketId));
+    };
+    const onHistory = (payload: { messages: ChatMessage[] }) => {
+      if (!alive) return;
+      setMessages(payload.messages);
+    };
+    const onMessage = (msg: ChatMessage) => {
+      if (!alive) return;
+      setMessages((prev) => [...prev, msg]);
+    };
+    const onSystem = (payload: { text: string }) => {
+      if (!alive) return;
+      setMessages((prev) => [
+        ...prev,
+        { id: `sys_${Date.now()}_${Math.random()}`, roomId, userId: 'system', name: 'system', text: payload.text, kind: 'system', at: Date.now() },
       ]);
-      return;
-    }
-    setSeats((prev) =>
-      prev.map((s) => (s.index === free.index ? { ...s, name: profile.name, level: profile.level } : s)),
-    );
-    setOnMic(true);
-  }
+    };
+    const onError = (payload: { error: string }) => {
+      if (!alive) return;
+      setError(payload.error);
+    };
+    const onCoins = (payload: { userId: string; coins: number }) => {
+      if (!alive) return;
+      if (user && payload.userId === user.id) setUser({ ...user, coins: payload.coins });
+    };
+
+    socket.on('connect', onConnect);
+    socket.on('room:state', onState);
+    socket.on('room:history', onHistory);
+    socket.on('chat:message', onMessage);
+    socket.on('room:system', onSystem);
+    socket.on('room:error', onError);
+    socket.on('coins:update', onCoins);
+
+    if (socket.connected) onConnect();
+    else socket.connect();
+
+    return () => {
+      alive = false;
+      socket.emit('room:leave');
+      socket.off('connect', onConnect);
+      socket.off('room:state', onState);
+      socket.off('room:history', onHistory);
+      socket.off('chat:message', onMessage);
+      socket.off('room:system', onSystem);
+      socket.off('room:error', onError);
+      socket.off('coins:update', onCoins);
+      voice.leave();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomId, socket]);
+
+  // ---- mic seat actions
+  const takeSeat = useCallback(
+    async (index: number) => {
+      const ok = await voice.goLive();
+      if (!ok) {
+        setError('Mic permission chahiye — phone settings se allow karein.');
+        return;
+      }
+      socket.emit('seat:take', { roomId, index });
+    },
+    [socket, roomId, voice],
+  );
+
+  const leaveSeat = useCallback(() => {
+    socket.emit('seat:leave', { roomId });
+    voice.goMuted();
+    setMutedState(false);
+  }, [socket, roomId, voice]);
+
+  const toggleMute = useCallback(() => {
+    const next = !muted;
+    setMutedState(next);
+    voice.setMuted(next);
+    socket.emit('seat:mute', { roomId, muted: next });
+  }, [muted, socket, roomId, voice]);
 
   function sendMessage() {
     const text = draft.trim();
     if (!text) return;
-    setMessages((m) => [...m, { id: newId('m'), who: profile.name, text }]);
+    socket.emit('chat:send', { roomId, text });
     setDraft('');
   }
 
   function sendGift(giftId: string) {
-    const gift = GIFTS.find((g) => g.id === giftId);
-    if (!gift) return;
-    if (coins < gift.price) {
-      setGiftOpen(false);
-      setMessages((m) => [
-        ...m,
-        { id: newId('m'), who: 'system', text: 'Coins kam hain — agent se Rooh Coins lein.', system: true },
-      ]);
-      return;
-    }
-    setCoins((c) => c - gift.price);
-    setLedger((l) => [
-      { id: newId('l'), type: 'out', amount: gift.price, note: `Gift ${gift.name} in ${room.title}`, at: Date.now() },
-      ...l,
-    ]);
-    setMessages((m) => [
-      ...m,
-      { id: newId('m'), who: 'system', text: `${profile.name} ne ${gift.emoji} ${gift.name} bheja (${gift.price} coins)`, system: true },
-    ]);
+    socket.emit('gift:send', { roomId, giftId });
     setGiftOpen(false);
   }
 
+  const seats = room?.seats ?? [];
+  const listeners = room?.listeners ?? 0;
+
   return (
     <SafeAreaView edges={['top']} style={[styles.root, { backgroundColor: colors.background }]}>
-      <LinearGradient colors={room.colors} style={styles.hero}>
+      <LinearGradient colors={room?.colors ?? ['#3B1D5E', '#120A1F']} style={styles.hero}>
         <View style={styles.heroTop}>
           <Pressable
             accessibilityRole="button"
@@ -107,60 +168,90 @@ export default function RoomScreen() {
           </Pressable>
           <View style={{ flex: 1 }}>
             <Text numberOfLines={1} style={styles.roomTitle}>
-              {room.title}
+              {room?.title ?? 'Room'}
             </Text>
             <Text style={styles.roomMeta}>
-              ID: {room.id} · {room.listeners} listening
+              {listeners} listening · {participants.length} in room
+              {voice.state.connectedPeers > 0 ? ` · ${voice.state.connectedPeers} voice` : ''}
             </Text>
           </View>
           <View style={styles.coinPill}>
             <Ionicons name="cash" size={13} color={colors.primary} />
-            <Text style={styles.coinText}>{formatCoins(coins)}</Text>
+            <Text style={styles.coinText}>{formatCoins(user?.coins ?? 0)}</Text>
           </View>
         </View>
 
-        <View style={styles.seatGrid}>
-          {seats.map((s) => (
-            <View key={s.index} style={styles.seat}>
-              <View
-                style={[
-                  styles.seatAvatar,
-                  { borderColor: s.name ? colors.primary : 'rgba(255,255,255,0.25)' },
-                  s.name === profile.name && { backgroundColor: 'rgba(242,193,78,0.25)' },
-                ]}>
-                {s.name ? (
-                  <Text style={styles.seatInitial}>{s.name.charAt(0).toUpperCase()}</Text>
-                ) : (
-                  <Ionicons name="add" size={20} color="rgba(255,255,255,0.5)" />
-                )}
-              </View>
-              <Text numberOfLines={1} style={styles.seatName}>
-                {s.name ?? (s.isHost ? 'Host' : `Seat ${s.index + 1}`)}
-              </Text>
-              {s.isHost ? <Text style={styles.hostTag}>HOST</Text> : null}
-            </View>
-          ))}
-        </View>
+        {connecting ? (
+          <ActivityIndicator color="#fff" style={{ marginVertical: spacing.lg }} />
+        ) : (
+          <View style={styles.seatGrid}>
+            {seats.map((s) => {
+              const mine = s.userId === user?.id;
+              return (
+                <Pressable
+                  key={s.index}
+                  accessibilityRole="button"
+                  accessibilityLabel={s.name ? `Seat ${s.index + 1} ${s.name}` : `Take seat ${s.index + 1}`}
+                  onPress={() => {
+                    if (mine) leaveSeat();
+                    else if (!s.userId) takeSeat(s.index);
+                  }}
+                  style={styles.seat}>
+                  <View
+                    style={[
+                      styles.seatAvatar,
+                      { borderColor: s.name ? colors.primary : 'rgba(255,255,255,0.25)' },
+                      mine && { backgroundColor: 'rgba(242,193,78,0.25)' },
+                    ]}>
+                    {s.name ? (
+                      <Text style={styles.seatInitial}>{s.name.charAt(0).toUpperCase()}</Text>
+                    ) : (
+                      <Ionicons name="add" size={20} color="rgba(255,255,255,0.5)" />
+                    )}
+                    {s.muted ? (
+                      <View style={styles.muteBadge}>
+                        <Ionicons name="mic-off" size={10} color="#fff" />
+                      </View>
+                    ) : null}
+                  </View>
+                  <Text numberOfLines={1} style={styles.seatName}>
+                    {s.name ?? (s.isHost ? 'Host' : `Seat ${s.index + 1}`)}
+                  </Text>
+                  {s.isHost ? <Text style={styles.hostTag}>HOST</Text> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
       </LinearGradient>
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <FlatList
+          ref={listRef}
           data={messages}
           keyExtractor={(m) => m.id}
           contentContainerStyle={styles.chat}
+          onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
           renderItem={({ item }) => (
             <Text
               style={[
                 styles.msg,
-                { color: item.system ? colors.primary : colors.text },
-                item.system && { fontStyle: 'italic' },
+                { color: item.kind === 'system' ? colors.primary : item.kind === 'gift' ? colors.primary : colors.text },
+                item.kind === 'system' && { fontStyle: 'italic' },
+                item.kind === 'gift' && { fontWeight: '700' },
               ]}>
-              {item.system ? item.text : `${item.who}: ${item.text}`}
+              {item.kind === 'chat' ? `${item.name}: ${item.text}` : item.text}
             </Text>
           )}
         />
+
+        {error ? (
+          <Pressable onPress={() => setError(null)} style={[styles.errorBar, { backgroundColor: colors.card }]}>
+            <Text style={{ color: colors.danger, fontSize: 12 }}>{error}</Text>
+          </Pressable>
+        ) : null}
 
         {giftOpen ? (
           <View style={[styles.giftBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -183,18 +274,22 @@ export default function RoomScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={onMic ? 'Leave mic' : 'Take a mic seat'}
-            onPress={toggleMic}
-            style={[
-              styles.micBtn,
-              { backgroundColor: onMic ? colors.danger : colors.primary },
-            ]}>
+            onPress={() => {
+              if (onMic) leaveSeat();
+              else {
+                const free = seats.find((s) => !s.userId);
+                if (free) takeSeat(free.index);
+                else setError('Saari seats bhri hain.');
+              }
+            }}
+            style={[styles.micBtn, { backgroundColor: onMic ? colors.danger : colors.primary }]}>
             <Ionicons name={onMic ? 'mic' : 'mic-outline'} size={18} color={colors.onPrimary} />
           </Pressable>
           {onMic ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={muted ? 'Unmute' : 'Mute'}
-              onPress={() => setMuted((v) => !v)}
+              onPress={toggleMute}
               style={[styles.micBtn, { backgroundColor: colors.cardAlt }]}>
               <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={18} color={colors.text} />
             </Pressable>
@@ -264,10 +359,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   seatInitial: { color: '#fff', fontSize: 18, fontWeight: '800' },
+  muteBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#FF5D5D',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   seatName: { color: 'rgba(255,255,255,0.85)', fontSize: 10, maxWidth: 70 },
   hostTag: { color: '#F2C14E', fontSize: 8, fontWeight: '800' },
   chat: { padding: spacing.md, gap: spacing.sm },
   msg: { fontSize: 13, lineHeight: 19 },
+  errorBar: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   giftBar: {
     flexDirection: 'row',
     justifyContent: 'space-around',
