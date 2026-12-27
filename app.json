@@ -19,7 +19,9 @@
       "package": "com.rooh.voicechat",
       "versionCode": 3,
       "permissions": [
-        "RECORD_AUDIO"
+        "RECORD_AUDIO",
+        "MODIFY_AUDIO_SETTINGS",
+        "BLUETOOTH_CONNECT"
       ],
       "predictiveBackGestureEnabled": false,
       "googleServicesFile": "./google-services.json"
