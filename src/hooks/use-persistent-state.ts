@@ -77,4 +77,4 @@ export function usePersistentState<T>(
   );
 
   return [value, update, status];
-    }
+}
