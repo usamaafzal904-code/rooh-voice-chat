@@ -18,6 +18,10 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+      - master
   push:
     branches:
       - main
@@ -63,6 +67,8 @@ jobs:
     needs: detect
     if: needs.detect.outputs.has_token == 'true'
     runs-on: ubuntu-latest
+    env:
+      EXPO_PUBLIC_AGORA_APP_ID: ${{ secrets.AGORA_APP_ID }}
     timeout-minutes: 60
 
     steps:
@@ -72,7 +78,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22.13.1
 
       - name: Show app config
         run: |
@@ -193,6 +199,8 @@ jobs:
     needs: [detect, eas-build]
     if: always() && (needs.detect.outputs.has_token != 'true' || needs.eas-build.result != 'success')
     runs-on: ubuntu-latest
+    env:
+      EXPO_PUBLIC_AGORA_APP_ID: ${{ secrets.AGORA_APP_ID }}
     timeout-minutes: 60
 
     steps:
@@ -202,7 +210,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22.13.1
 
       - name: Ensure lock file exists
         run: |
@@ -632,3 +640,20 @@ jobs:
             grep -ihE 'error|✖|failed|invalid|not allowed|must be|PluginError' /tmp/prebuild_*.log 2>/dev/null | grep -v '^[[:space:]]*$' | tail -12 || true
             echo "########## SUMMARY KHATAM ##########"
           fi
+
+  functions-build:
+    name: Firebase Functions TypeScript build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.1
+      - name: Install Functions dependencies
+        working-directory: functions
+        run: npm install --no-audit --no-fund
+      - name: Compile Firebase Functions
+        working-directory: functions
+        run: npm run build

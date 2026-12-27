@@ -1,15 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {
-  RecordingPresets,
-  createAudioPlayer,
-  requestRecordingPermissionsAsync,
-  setAudioModeAsync,
-  useAudioRecorder,
-} from 'expo-audio';
+import { createAgoraRtcEngine, ChannelProfileType, ClientRoleType, type IRtcEngineEventHandler } from 'react-native-agora';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  PermissionsAndroid,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -19,6 +14,8 @@ import {
   Text,
   View,
 } from 'react-native';
+
+import { getAuth } from '@react-native-firebase/auth';
 
 import { Screen } from '@/components/screen';
 import { Button, Card, EmptyState, TextField } from '@/components/ui';
@@ -39,15 +36,39 @@ export default function RoomScreen() {
   const [messages, setMessages] = usePersistentState<ChatMsg[]>('chat', []);
   const [, setTxs] = usePersistentState<Tx[]>('transactions', []);
   const [draft, setDraft] = useState('');
-  const [recording, setRecording] = useState(false);
+  const [voiceJoined, setVoiceJoined] = useState(false);
+  const [voiceMuted, setVoiceMuted] = useState(false);
+  const [remoteUsers, setRemoteUsers] = useState(0);
   const [micError, setMicError] = useState<string | null>(null);
-  const [clip, setClip] = useState<string | null>(null);
+  const engineRef = useRef<ReturnType<typeof createAgoraRtcEngine> | null>(null);
   const [panel, setPanel] = useState<Panel>('none');
   const [emojiGroup, setEmojiGroup] = useState(EMOJI_GROUPS[0].id);
   const [notice, setNotice] = useState<string | null>(null);
   const [seatAsk, setSeatAsk] = useState<number | null>(null);
   const [mySeat, setMySeat] = useState<number | null>(null);
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const agoraAppId = process.env.EXPO_PUBLIC_AGORA_APP_ID;
+
+  useEffect(() => {
+    if (!agoraAppId) {
+      setMicError('Agora App ID build mein set nahi hai. Nayi APK build karein.');
+      return;
+    }
+    const engine = createAgoraRtcEngine();
+    engineRef.current = engine;
+    engine.initialize({ appId: agoraAppId });
+    engine.enableAudio();
+    const eventHandler: IRtcEngineEventHandler = {
+      onJoinChannelSuccess: () => { setVoiceJoined(true); setVoiceMuted(false); setMicError(null); },
+      onUserJoined: () => setRemoteUsers((count) => count + 1),
+      onUserOffline: () => setRemoteUsers((count) => Math.max(0, count - 1)),
+      onError: (code, message) => setMicError(`Agora error ${code}: ${message}`),
+    };
+    engine.registerEventHandler(eventHandler);
+    return () => {
+      try { engine.leaveChannel(); engine.unregisterEventHandler(eventHandler); engine.release(); } catch {}
+      engineRef.current = null;
+    };
+  }, [agoraAppId]);
 
   const room = useMemo(() => rooms.find((r) => r.id === id), [rooms, id]);
   const roomMessages = useMemo(
@@ -57,35 +78,53 @@ export default function RoomScreen() {
 
   async function toggleMic() {
     setMicError(null);
-    try {
-      if (recording) {
-        await recorder.stop();
-        setRecording(false);
-        if (recorder.uri) setClip(recorder.uri);
-        return;
-      }
-      const perm = await requestRecordingPermissionsAsync();
-      if (!perm.granted) {
-        setMicError('Microphone ki ijazat nahi mili. Phone settings se allow karein.');
-        return;
-      }
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-      await recorder.prepareToRecordAsync();
-      recorder.record();
-      setRecording(true);
-    } catch (e) {
-      setRecording(false);
-      setMicError(`Mic start nahi ho saka: ${String(e)}`);
+    const engine = engineRef.current;
+    if (!engine) {
+      setMicError('Agora engine tayyar nahi. App ID aur APK build check karein.');
+      return;
     }
-  }
-
-  function playClip() {
-    if (!clip) return;
     try {
-      const player = createAudioPlayer({ uri: clip });
-      player.play();
-    } catch (e) {
-      setMicError(`Playback fail: ${String(e)}`);
+      if (voiceJoined) {
+        const nextMuted = !voiceMuted;
+        engine.muteLocalAudioStream(nextMuted);
+        setVoiceMuted(nextMuted);
+        return;
+      }
+      const currentUser = getAuth().currentUser;
+      if (!currentUser) {
+        setMicError('Voice room join karne se pehle phone OTP se login karein.');
+        return;
+      }
+      const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+      if (permission !== PermissionsAndroid.RESULTS.GRANTED) {
+        setMicError('Microphone permission allow karein, phir dobara try karein.');
+        return;
+      }
+      const idToken = await currentUser.getIdToken();
+      const response = await fetch('https://asia-south1-rooh-voice-chat-e8e00.cloudfunctions.net/generateAgoraRtcToken', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({ data: { roomId: String(id ?? '') } }),
+      });
+      const payload = await response.json();
+      if (!response.ok || payload.error) {
+        throw new Error(payload.error?.message || payload.message || 'Token server se token nahi mila.');
+      }
+      const tokenData = payload.result ?? payload.data ?? payload;
+      if (!tokenData.token || !tokenData.channelName || !Number.isInteger(tokenData.uid)) {
+        throw new Error('Token server ka response mukammal nahi.');
+      }
+      engine.setChannelProfile(ChannelProfileType.ChannelProfileCommunication);
+      engine.joinChannel(tokenData.token, tokenData.channelName, tokenData.uid, {
+        channelProfile: ChannelProfileType.ChannelProfileCommunication,
+        clientRoleType: ClientRoleType.ClientRoleBroadcaster,
+        publishMicrophoneTrack: true,
+        autoSubscribeAudio: true,
+        publishCameraTrack: false,
+        autoSubscribeVideo: false,
+      });
+    } catch (error) {
+      setMicError(`Live voice connect nahi hua: ${String(error)}`);
     }
   }
 
@@ -240,26 +279,21 @@ export default function RoomScreen() {
                 <Pressable
                   onPress={toggleMic}
                   accessibilityRole="button"
-                  accessibilityLabel={recording ? 'Mic band karein' : 'Mic on karein'}
+                  accessibilityLabel={!voiceJoined ? 'Live voice join karein' : voiceMuted ? 'Mic unmute karein' : 'Mic mute karein'}
                   style={({ pressed }) => [
                     styles.mic,
-                    { backgroundColor: recording ? colors.danger : colors.primary, opacity: pressed ? 0.8 : 1 },
+                    { backgroundColor: voiceJoined && !voiceMuted ? colors.danger : colors.primary, opacity: pressed ? 0.8 : 1 },
                   ]}>
-                  <Ionicons name={recording ? 'stop' : 'mic'} size={24} color="#FFFFFF" />
+                  <Ionicons name={voiceJoined && !voiceMuted ? 'mic' : 'mic-off'} size={24} color="#FFFFFF" />
                 </Pressable>
                 <View style={styles.micText}>
                   <Text style={[styles.micTitle, { color: colors.text }]}>
-                    {recording ? 'Recording…' : 'Mic on karein'}
+                    {!voiceJoined ? 'Live voice room join karein' : voiceMuted ? 'Mic muted' : 'Live voice connected'}
                   </Text>
                   <Text style={[styles.micSub, { color: colors.muted }]}>
-                    Aapki awaaz is phone par record hoti hai
+                    {voiceJoined ? `${remoteUsers} doosre speakers online · recording nahi hoti` : 'Awaaz real-time mein room ke logon tak jayegi · recording nahi hoti'}
                   </Text>
                 </View>
-                {clip ? (
-                  <Pressable onPress={playClip} style={[styles.play, { borderColor: colors.border }]}>
-                    <Ionicons name="play" size={18} color={colors.primary} />
-                  </Pressable>
-                ) : null}
               </View>
 
               {micError ? <Text style={[styles.error, { color: colors.danger }]}>{micError}</Text> : null}
@@ -512,7 +546,6 @@ const styles = StyleSheet.create({
   micText: { flex: 1, gap: 2 },
   micTitle: { fontSize: 14, fontWeight: '700' },
   micSub: { fontSize: 11 },
-  play: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   error: { fontSize: 13, fontWeight: '600' },
   noticeText: { fontSize: 12, lineHeight: 17 },
   chatTitle: { fontSize: 15, fontWeight: '800', marginTop: spacing.sm },
