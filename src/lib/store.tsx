@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
 
 import { usePersistentState } from '@/hooks/use-persistent-state';
 import { SEED_ROOMS, VIP_TIERS } from '@/lib/catalog';
+import { OWNER_COINS, isOwner } from '@/lib/roles';
 import type { ChatMessage, GiftLog, Profile, Room, Tx, Wallet } from '@/lib/types';
 
 const EMPTY_PROFILE: Profile = {
@@ -89,6 +90,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(() => {
     setProfile(EMPTY_PROFILE);
   }, [setProfile]);
+
+  /* Owner account: full authority, VIP 8 and a very large coin balance. */
+  useEffect(() => {
+    if (!isOwner(profile)) return;
+    setWallet((w) => (w.coins >= OWNER_COINS ? w : { ...w, coins: OWNER_COINS }));
+    setProfile((p) => {
+      if (p.vipLevel === 8 && p.verified) return p;
+      const until = new Date(Date.now() + 3650 * 24 * 3600 * 1000).toISOString();
+      return { ...p, vipLevel: 8, vipUntil: until, verified: true, wealthLevel: Math.max(p.wealthLevel, 8) };
+    });
+  }, [profile, setProfile, setWallet]);
 
   const status = useMemo(() => {
     const all = [pStatus, wStatus, rStatus, mStatus, gStatus];

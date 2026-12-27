@@ -4,13 +4,16 @@ import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native
 
 import { Screen } from '@/components/screen';
 import { Button, Card, TextField } from '@/components/ui';
+import { RoleBadge } from '@/components/verified-tick';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { uploadAvatar } from '@/lib/firebase';
+import { roleOf } from '@/lib/roles';
 import { useStore } from '@/lib/store';
 
 export default function ProfileScreen() {
   const colors = useColors();
   const { profile, setProfile } = useStore();
+  const role = roleOf(profile);
   const [name, setName] = useState(profile.name);
   const [bio, setBio] = useState(profile.bio);
   const [avatar, setAvatar] = useState(profile.avatar ?? '');
@@ -74,6 +77,7 @@ export default function ProfileScreen() {
       </Card>
 
       <Card>
+        {role.label ? <RoleBadge label={role.label} size={14} /> : null}
         <Text style={{ color: colors.muted, fontSize: 12 }}>MY USER ID</Text>
         <Text style={[styles.id, { color: colors.gold }]} selectable>{profile.id || '—'}</Text>
         <Text style={{ color: colors.muted, fontSize: 12 }}>

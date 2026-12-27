@@ -4,8 +4,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Screen } from '@/components/screen';
 import { Card } from '@/components/ui';
+import { RoleBadge, VerifiedTick } from '@/components/verified-tick';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { formatCoins } from '@/lib/catalog';
+import { roleOf } from '@/lib/roles';
 import { isVipActive, useStore } from '@/lib/store';
 
 const MENU = [
@@ -22,6 +24,7 @@ export default function MyScreen() {
   const router = useRouter();
   const { profile, wallet } = useStore();
   const vip = isVipActive(profile);
+  const role = roleOf(profile);
 
   return (
     <Screen>
@@ -33,12 +36,14 @@ export default function MyScreen() {
           <View style={{ flex: 1, gap: 4 }}>
             <View style={styles.nameRow}>
               <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>{profile.name}</Text>
+              {role.verified ? <VerifiedTick size={16} /> : null}
               {vip ? (
                 <View style={[styles.vipBadge, { backgroundColor: colors.gold }]}>
                   <Text style={{ color: colors.onPrimary, fontWeight: '800', fontSize: 11 }}>VIP {profile.vipLevel}</Text>
                 </View>
               ) : null}
             </View>
+            {role.label ? <RoleBadge label={role.label} size={13} /> : null}
             <Text style={{ color: colors.muted, fontSize: 12 }}>ID: {profile.id.slice(-8).toUpperCase()}</Text>
             <Text style={{ color: colors.muted, fontSize: 12 }}>Wealth Lv.{profile.wealthLevel}</Text>
           </View>

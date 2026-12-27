@@ -7,8 +7,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, ConfirmDialog } from '@/components/ui';
+import { VerifiedTick } from '@/components/verified-tick';
 import { radius, spacing, useColors } from '@/constants/theme';
 import { GIFTS, formatCoins, formatNumber, type Gift } from '@/lib/catalog';
+import { roleOf } from '@/lib/roles';
 import { useStore } from '@/lib/store';
 import type { ChatMessage, Seat } from '@/lib/types';
 
@@ -18,6 +20,7 @@ export default function RoomScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { rooms, setRooms, messages, setMessages, wallet, spendCoins, setWallet, setGiftLog, profile } = useStore();
   const room = rooms.find((r) => r.id === id);
+  const myRole = roleOf(profile);
   const [panel, setPanel] = useState<'chat' | 'gift'>('chat');
   const [text, setText] = useState('');
   const [giftTarget, setGiftTarget] = useState<Seat | null>(null);
@@ -123,9 +126,12 @@ export default function RoomScreen() {
               <View style={[styles.seatAvatar, { backgroundColor: colors.cardAlt }]}>
                 <Text style={{ fontSize: 22 }}>{seat.userId ? '🙂' : '＋'}</Text>
               </View>
-              <Text style={[styles.seatName, { color: seat.userId ? colors.text : colors.muted }]} numberOfLines={1}>
-                {seat.userId ? seat.name : `No.${seat.index + 1}`}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                <Text style={[styles.seatName, { color: seat.userId ? colors.text : colors.muted }]} numberOfLines={1}>
+                  {seat.userId ? seat.name : `No.${seat.index + 1}`}
+                </Text>
+                {seat.userId && seat.userId === profile.id && myRole.verified ? <VerifiedTick size={12} /> : null}
+              </View>
               {seat.index === 0 ? <Text style={{ color: colors.gold, fontSize: 10, fontWeight: '700' }}>HOST</Text> : null}
               {seat.muted ? <Ionicons name="mic-off" size={12} color={colors.danger} /> : null}
             </Pressable>
@@ -158,9 +164,12 @@ export default function RoomScreen() {
             ) : (
               roomMessages.map((m) => (
                 <View key={m.id} style={[styles.msg, { backgroundColor: colors.card }]}>
-                  <Text style={{ color: m.system ? colors.gold : colors.primary, fontWeight: '700', fontSize: 12 }}>
-                    {m.author}
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                    <Text style={{ color: m.system ? colors.gold : colors.primary, fontWeight: '700', fontSize: 12 }}>
+                      {m.author}
+                    </Text>
+                    {!m.system && m.author === profile.name && myRole.verified ? <VerifiedTick size={12} /> : null}
+                  </View>
                   <Text style={{ color: colors.text, fontSize: 14 }}>{m.text}</Text>
                 </View>
               ))
