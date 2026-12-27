@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { createAgoraRtcEngine, ChannelProfileType, ClientRoleType } from 'react-native-agora';
+import { createAgoraRtcEngine, ChannelProfileType, ClientRoleType, type IRtcEngineEventHandler } from 'react-native-agora';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -57,14 +57,15 @@ export default function RoomScreen() {
     engineRef.current = engine;
     engine.initialize({ appId: agoraAppId });
     engine.enableAudio();
-    engine.registerEventHandler({
+    const eventHandler: IRtcEngineEventHandler = {
       onJoinChannelSuccess: () => { setVoiceJoined(true); setVoiceMuted(false); setMicError(null); },
       onUserJoined: () => setRemoteUsers((count) => count + 1),
       onUserOffline: () => setRemoteUsers((count) => Math.max(0, count - 1)),
       onError: (code, message) => setMicError(`Agora error ${code}: ${message}`),
-    });
+    };
+    engine.registerEventHandler(eventHandler);
     return () => {
-      try { engine.leaveChannel(); engine.release(); } catch {}
+      try { engine.leaveChannel(); engine.unregisterEventHandler(eventHandler); engine.release(); } catch {}
       engineRef.current = null;
     };
   }, [agoraAppId]);
