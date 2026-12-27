@@ -1,19 +1,29 @@
 import { Router } from 'express';
 import db from '../db.js';
-import { requireAuth, publicUser } from '../auth.js';
+import { requireAuth, requireAdmin, publicUser } from '../auth.js';
 import {
   VIP_LEVELS,
   GIFTS,
+  LUCKY_GIFTS,
+  LUCKY_MULTIPLIERS,
+  EMOJIS,
   COIN_PACKAGES,
-  SIGNUP_BONUS,
   GIFT_RECEIVER_SHARE,
+  DAILY_TASK_COINS,
+  DAILY_CYCLE_DAYS,
+  DAILY_CYCLE_BONUS,
+  INVITE_REWARD,
+  INVITE_WELCOME,
   vipInfo,
   effectiveVipLevel,
   addCoins,
   spendCoins,
   getGift,
+  getLuckyGift,
   getPackage,
   todayKey,
+  dailyState,
+  rollLuckyMultiplier,
 } from '../economy.js';
 
 const router = Router();
@@ -36,6 +46,40 @@ function transactions(userId, limit = 50) {
     }));
 }
 
+function inviteStats(userId) {
+  const invited = db
+    .prepare(
+      `SELECT u.id, u.username, u.display_name, u.avatar_color, u.created_at, r.coins
+       FROM invite_rewards r JOIN users u ON u.id = r.invitee_id
+       WHERE r.inviter_id = ? ORDER BY r.id DESC LIMIT 50`
+    )
+    .all(userId);
+  const total = db
+    .prepare('SELECT COALESCE(SUM(coins), 0) AS s FROM invite_rewards WHERE inviter_id = ?')
+    .get(userId).s;
+  return {
+    rewardPerInvite: INVITE_REWARD,
+    inviteeWelcome: INVITE_WELCOME,
+    totalEarned: Number(total) || 0,
+    invitedCount: invited.length,
+    invited: invited.map((u) => ({
+      id: u.id,
+      username: u.username,
+      displayName: u.display_name,
+      avatarColor: u.avatar_color,
+      createdAt: u.created_at,
+      reward: u.coins,
+    })),
+  };
+}
+
+function merchantsList() {
+  return db
+    .prepare('SELECT * FROM merchants WHERE active = 1 ORDER BY id')
+    .all()
+    .map((m) => ({ id: m.id, name: m.name, contact: m.contact, region: m.region, note: m.note }));
+}
+
 /** Everything the client needs to render the VIP + coins screens. */
 router.get('/overview', (req, res) => {
   const row = meRow(req.user.id);
@@ -50,31 +94,63 @@ router.get('/overview', (req, res) => {
       points: Number(row.vip_points) || 0,
     },
     gifts: GIFTS,
+    luckyGifts: LUCKY_GIFTS,
+    luckyMultipliers: LUCKY_MULTIPLIERS,
+    emojis: EMOJIS,
     packages: COIN_PACKAGES,
+    merchants: merchantsList(),
     transactions: transactions(req.user.id, 30),
+    daily: dailyState(row),
     dailyBonusAvailable: row.last_daily_bonus !== todayKey(),
-    dailyBonusAmount: vipInfo(level).dailyBonus,
+    dailyBonusAmount: DAILY_TASK_COINS,
+    invite: { code: row.invite_code, ...inviteStats(req.user.id) },
   });
 });
 
-/** Claim the once-per-day coin bonus (bigger for higher VIP levels). */
-router.post('/daily-bonus', (req, res) => {
+/** Daily task: 500,000 coins per day, 7-day cycle with a day-7 bonus. */
+router.post('/daily-task', (req, res) => {
   const row = meRow(req.user.id);
-  if (row.last_daily_bonus === todayKey()) {
-    return res.status(409).json({ error: 'Daily bonus already claimed today' });
+  const today = todayKey();
+  if (row.last_daily_bonus === today) {
+    return res.status(409).json({ error: 'Daily task already claimed today — come back tomorrow' });
   }
-  const level = effectiveVipLevel(row);
-  const amount = vipInfo(level).dailyBonus;
-  db.prepare('UPDATE users SET last_daily_bonus = ? WHERE id = ?').run(todayKey(), req.user.id);
-  addCoins(req.user.id, amount, 'daily_bonus', `Daily bonus (${vipInfo(level).name})`);
-  res.json({ ok: true, amount, user: publicUser(meRow(req.user.id)) });
+
+  let cycleDay = Number(row.daily_cycle_day) || 0;
+  // A new cycle starts after day 7.
+  if (cycleDay >= DAILY_CYCLE_DAYS) cycleDay = 0;
+  cycleDay += 1;
+
+  let amount = DAILY_TASK_COINS;
+  let note = `Daily task day ${cycleDay}/${DAILY_CYCLE_DAYS}`;
+  if (cycleDay === DAILY_CYCLE_DAYS) {
+    amount += DAILY_CYCLE_BONUS;
+    note = `Daily task day 7/7 + cycle bonus`;
+  }
+
+  db.prepare('UPDATE users SET last_daily_bonus = ?, daily_cycle_day = ? WHERE id = ?').run(today, cycleDay, req.user.id);
+  addCoins(req.user.id, amount, 'daily_task', note);
+
+  res.json({
+    ok: true,
+    amount,
+    cycleDay,
+    cycleDays: DAILY_CYCLE_DAYS,
+    cycleComplete: cycleDay === DAILY_CYCLE_DAYS,
+    user: publicUser(meRow(req.user.id)),
+  });
 });
 
-/** Buy a VIP level with coins. Upgrades only (no downgrade). */
+/** Backwards-compatible alias. */
+router.post('/daily-bonus', (req, res, next) => {
+  req.url = '/daily-task';
+  router.handle(req, res, next);
+});
+
+/** Buy a VIP level with coins only. Any higher level can be bought directly. */
 router.post('/vip/upgrade', (req, res) => {
   const target = Number(req.body?.level);
   const plan = VIP_LEVELS.find((v) => v.level === target);
-  if (!plan || plan.level <= 0) return res.status(400).json({ error: 'Choose a valid VIP level' });
+  if (!plan || plan.level <= 0) return res.status(400).json({ error: 'Choose a valid VIP level (1-8)' });
 
   const row = meRow(req.user.id);
   const current = effectiveVipLevel(row);
@@ -86,7 +162,7 @@ router.post('/vip/upgrade', (req, res) => {
     spendCoins(req.user.id, plan.priceCoins, 'vip_upgrade', `${plan.name} (30 days)`);
   } catch (err) {
     if (err.code === 'INSUFFICIENT_COINS') {
-      return res.status(402).json({ error: `Not enough coins — ${plan.name} costs ${plan.priceCoins} coins` });
+      return res.status(402).json({ error: `Not enough coins — ${plan.name} costs ${plan.priceCoins.toLocaleString()} coins` });
     }
     throw err;
   }
@@ -169,6 +245,50 @@ router.post('/gifts/send', (req, res) => {
   });
 });
 
+/** Send a lucky gift: sender pays the price, receiver wins price × random multiplier. */
+router.post('/lucky/send', (req, res) => {
+  const gift = getLuckyGift(String(req.body?.giftId || ''));
+  if (!gift) return res.status(400).json({ error: 'Unknown lucky gift' });
+  const toUserId = Number(req.body?.toUserId);
+  if (!toUserId || toUserId === req.user.id) return res.status(400).json({ error: 'Choose someone else to gift' });
+
+  const target = db.prepare('SELECT * FROM users WHERE id = ?').get(toUserId);
+  if (!target) return res.status(404).json({ error: 'User not found' });
+
+  const roomId = req.body?.roomId ? Number(req.body.roomId) : null;
+  if (roomId) {
+    const room = db.prepare('SELECT id FROM rooms WHERE id = ?').get(roomId);
+    if (!room) return res.status(404).json({ error: 'Room not found' });
+  }
+
+  try {
+    spendCoins(req.user.id, gift.coins, 'lucky_gift_sent', `${gift.emoji} ${gift.name} → @${target.username}`);
+  } catch (err) {
+    if (err.code === 'INSUFFICIENT_COINS') {
+      return res.status(402).json({ error: `Not enough coins — ${gift.name} costs ${gift.coins} coins` });
+    }
+    throw err;
+  }
+
+  const multiplier = rollLuckyMultiplier();
+  const payout = Math.floor(gift.coins * multiplier);
+  if (payout > 0) {
+    addCoins(toUserId, payout, 'lucky_gift_won', `${gift.emoji} ${gift.name} x${multiplier} from @${req.user.username}`);
+  }
+
+  const info = db
+    .prepare(
+      'INSERT INTO lucky_gift_events (room_id, from_user_id, to_user_id, gift_id, gift_name, gift_emoji, coins, multiplier, payout) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    )
+    .run(roomId, req.user.id, toUserId, gift.id, gift.name, gift.emoji, gift.coins, multiplier, payout);
+
+  res.json({
+    ok: true,
+    lucky: { id: info.lastInsertRowid, ...gift, multiplier, payout },
+    user: publicUser(meRow(req.user.id)),
+  });
+});
+
 /** Recent gifts (global or for one room). */
 router.get('/gifts/recent', (req, res) => {
   const roomId = req.query.roomId ? Number(req.query.roomId) : null;
@@ -207,6 +327,109 @@ router.get('/gifts/recent', (req, res) => {
 
 router.get('/transactions', (req, res) => {
   res.json({ transactions: transactions(req.user.id, 100) });
+});
+
+/** Invitation dashboard for the current user. */
+router.get('/invite', (req, res) => {
+  const row = meRow(req.user.id);
+  res.json({ code: row.invite_code, ...inviteStats(req.user.id) });
+});
+
+/** Offline coin merchants (official sellers). */
+router.get('/merchants', (_req, res) => {
+  res.json({ merchants: merchantsList() });
+});
+
+// ---------------- Owner / admin ----------------
+
+/** List users (owner/admin only). */
+router.get('/admin/users', requireAdmin, (req, res) => {
+  const q = String(req.query.q || '').trim();
+  const rows = q
+    ? db
+        .prepare('SELECT * FROM users WHERE username LIKE ? OR display_name LIKE ? ORDER BY id DESC LIMIT 100')
+        .all(`%${q}%`, `%${q}%`)
+    : db.prepare('SELECT * FROM users ORDER BY id DESC LIMIT 100').all();
+  res.json({ users: rows.map(publicUser) });
+});
+
+/** Owner distributes coins to any user. */
+router.post('/admin/grant', requireAdmin, (req, res) => {
+  const targetId = Number(req.body?.userId);
+  const amount = Math.trunc(Number(req.body?.amount));
+  const note = String(req.body?.note || 'Owner coin distribution').slice(0, 120);
+  if (!targetId || !amount) return res.status(400).json({ error: 'userId and amount are required' });
+  if (amount < 0 && req.user.role !== 'owner') return res.status(403).json({ error: 'Only the owner can deduct coins' });
+
+  const target = db.prepare('SELECT * FROM users WHERE id = ?').get(targetId);
+  if (!target) return res.status(404).json({ error: 'User not found' });
+
+  if (amount > 0) {
+    addCoins(targetId, amount, 'owner_grant', note);
+  } else {
+    const row = db.prepare('SELECT coins FROM users WHERE id = ?').get(targetId);
+    if (Number(row.coins) < Math.abs(amount)) return res.status(402).json({ error: 'User does not have that many coins' });
+    addCoins(targetId, amount, 'owner_deduct', note);
+  }
+
+  db.prepare('INSERT INTO admin_logs (admin_id, target_user_id, action, amount, note) VALUES (?, ?, ?, ?, ?)').run(
+    req.user.id,
+    targetId,
+    amount > 0 ? 'grant' : 'deduct',
+    amount,
+    note
+  );
+
+  res.json({ ok: true, user: publicUser(meRow(targetId)) });
+});
+
+/** Owner sets a user's role (user / admin). */
+router.post('/admin/role', requireAdmin, (req, res) => {
+  if (req.user.role !== 'owner') return res.status(403).json({ error: 'Only the owner can change roles' });
+  const targetId = Number(req.body?.userId);
+  const role = String(req.body?.role || '');
+  if (!['user', 'admin'].includes(role)) return res.status(400).json({ error: 'role must be user or admin' });
+  const target = db.prepare('SELECT * FROM users WHERE id = ?').get(targetId);
+  if (!target) return res.status(404).json({ error: 'User not found' });
+  if (target.role === 'owner') return res.status(400).json({ error: 'The owner role cannot be changed' });
+  db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, targetId);
+  res.json({ ok: true, user: publicUser(meRow(targetId)) });
+});
+
+/** Owner adds an offline merchant. */
+router.post('/admin/merchants', requireAdmin, (req, res) => {
+  const { name, contact = '', region = '', note = '' } = req.body || {};
+  if (!name || !String(name).trim()) return res.status(400).json({ error: 'Merchant name is required' });
+  const info = db
+    .prepare('INSERT INTO merchants (name, contact, region, note) VALUES (?, ?, ?, ?)')
+    .run(String(name).trim().slice(0, 60), String(contact).slice(0, 80), String(region).slice(0, 60), String(note).slice(0, 160));
+  res.status(201).json({ merchant: { id: info.lastInsertRowid, name, contact, region, note } });
+});
+
+router.delete('/admin/merchants/:id', requireAdmin, (req, res) => {
+  db.prepare('UPDATE merchants SET active = 0 WHERE id = ?').run(Number(req.params.id));
+  res.json({ ok: true });
+});
+
+router.get('/admin/logs', requireAdmin, (_req, res) => {
+  const rows = db
+    .prepare(
+      `SELECT l.*, a.username AS admin_username, t.username AS target_username
+       FROM admin_logs l JOIN users a ON a.id = l.admin_id LEFT JOIN users t ON t.id = l.target_user_id
+       ORDER BY l.id DESC LIMIT 50`
+    )
+    .all();
+  res.json({
+    logs: rows.map((l) => ({
+      id: l.id,
+      admin: l.admin_username,
+      target: l.target_username,
+      action: l.action,
+      amount: l.amount,
+      note: l.note,
+      createdAt: l.created_at,
+    })),
+  });
 });
 
 export default router;

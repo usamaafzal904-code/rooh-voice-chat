@@ -32,8 +32,8 @@ export function WalletScreen({ navigation }: Props) {
   async function claimDaily() {
     setBusy('daily');
     try {
-      const res = await api<{ amount: number }>('/economy/daily-bonus', { method: 'POST' });
-      Alert.alert('Daily bonus', `+${res.amount} coins added`);
+      const res = await api<{ amount: number; cycleDay: number }>('/economy/daily-task', { method: 'POST' });
+      Alert.alert('Daily task', `+${res.amount.toLocaleString()} coins — day ${res.cycleDay}/7`);
       await load();
     } catch (e) {
       Alert.alert('Daily bonus', (e as Error).message);
@@ -87,7 +87,7 @@ export function WalletScreen({ navigation }: Props) {
     );
   }
 
-  const { user, vip, packages, transactions, dailyBonusAvailable, dailyBonusAmount } = data;
+  const { user, vip, packages, transactions, daily, merchants, invite } = data;
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ padding: 20, paddingBottom: 60 }}>
@@ -105,13 +105,14 @@ export function WalletScreen({ navigation }: Props) {
           🪙 {user.coins.toLocaleString()}
         </Text>
         <Button
-          title={dailyBonusAvailable ? `Claim daily bonus (+${dailyBonusAmount})` : 'Daily bonus claimed ✓'}
+          title={daily.available ? `Daily task +${daily.amount.toLocaleString()}` : 'Daily task claimed ✓'}
           onPress={claimDaily}
-          disabled={!dailyBonusAvailable || busy === 'daily'}
+          disabled={!daily.available || busy === 'daily'}
           style={{ marginTop: 12 }}
         />
+        <Text style={[styles.muted, { marginTop: 8 }]}>Day {daily.cycleDay}/7 · 500,000 coins per day · day 7 bonus +1,000,000</Text>
         <Text style={[styles.muted, { marginTop: 10, lineHeight: 18 }]}>
-          Earn coins from the daily bonus, gifts you receive, and top-ups. Spend them on gifts and VIP.
+          Earn: daily task, gifts received, invitations. Spend: gifts, lucky gifts, VIP 1–8.
         </Text>
       </View>
 
@@ -138,7 +139,7 @@ export function WalletScreen({ navigation }: Props) {
         .filter((l) => l.level > 0)
         .map((l) => {
           const owned = vip.level >= l.level;
-          const next = l.level === vip.level + 1;
+          const next = l.level > vip.level;
           return (
             <View
               key={l.level}
@@ -159,7 +160,7 @@ export function WalletScreen({ navigation }: Props) {
                 </Text>
               ))}
               <Button
-                title={owned ? 'Unlocked' : next ? (busy === `vip-${l.level}` ? 'Upgrading…' : `Upgrade to ${l.name}`) : 'Upgrade previous level first'}
+                title={owned ? 'Unlocked' : busy === `vip-${l.level}` ? 'Buying…' : `Buy ${l.name}`}
                 onPress={() => upgrade(l)}
                 disabled={owned || !next || busy === `vip-${l.level}`}
                 style={{ marginTop: 12 }}
@@ -191,6 +192,32 @@ export function WalletScreen({ navigation }: Props) {
           />
         </View>
       ))}
+
+      <Text style={{ color: colors.text, fontWeight: '700', fontSize: 17, marginTop: 14, marginBottom: 4 }}>
+        🏪 Official offline coin merchants
+      </Text>
+      <Text style={[styles.muted, { marginBottom: 10 }]}>Coins are sold only by these offline merchants — no online merchant.</Text>
+      {merchants.length === 0 ? (
+        <View style={styles.card}><Text style={styles.muted}>No offline merchants listed yet.</Text></View>
+      ) : (
+        merchants.map((m) => (
+          <View key={m.id} style={[styles.card, { marginBottom: 10 }]}>
+            <Text style={{ color: colors.text, fontWeight: '700' }}>🏪 {m.name}{m.region ? ` · ${m.region}` : ''}</Text>
+            <Text style={[styles.muted, { marginTop: 4 }]}>📞 {m.contact || 'Contact in person'}</Text>
+            {!!m.note && <Text style={[styles.muted, { marginTop: 4 }]}>{m.note}</Text>}
+          </View>
+        ))
+      )}
+
+      <Text style={{ color: colors.text, fontWeight: '700', fontSize: 17, marginTop: 14, marginBottom: 4 }}>
+        🎟️ Invitation code
+      </Text>
+      <View style={[styles.card, { marginBottom: 14 }]}>
+        <Text style={{ color: '#ffdf8a', fontSize: 26, fontWeight: '800', letterSpacing: 5, textAlign: 'center' }}>{invite.code || '—'}</Text>
+        <Text style={[styles.muted, { marginTop: 8, textAlign: 'center' }]}>
+          Invited: {invite.invitedCount} · Earned: 🪙 {invite.totalEarned.toLocaleString()}
+        </Text>
+      </View>
 
       <Text style={{ color: colors.text, fontWeight: '700', fontSize: 17, marginTop: 14, marginBottom: 10 }}>
         Coin history

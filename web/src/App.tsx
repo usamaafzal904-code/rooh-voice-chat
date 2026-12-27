@@ -6,6 +6,8 @@ import { Rooms } from './pages/Rooms';
 import { VoiceRoom } from './pages/VoiceRoom';
 import { Profile } from './pages/Profile';
 import { Wallet } from './pages/Wallet';
+import { Events } from './pages/Events';
+import { Messages } from './pages/Messages';
 import { Avatar } from './components/Avatar';
 
 function TopBar() {
@@ -19,17 +21,6 @@ function TopBar() {
         <span className="brand-mark">🎙</span>
         <span className="brand-text">Rooh</span>
       </NavLink>
-      <nav className="nav-links">
-        <NavLink to="/rooms" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          Rooms
-        </NavLink>
-        <NavLink to="/wallet" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          Wallet
-        </NavLink>
-        <NavLink to="/profile" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          Profile
-        </NavLink>
-      </nav>
       <div className="topbar-spacer" />
       <NavLink to="/wallet" className="coin-chip" title="Your coin balance">
         🪙 {user.coins.toLocaleString()}
@@ -39,6 +30,7 @@ function TopBar() {
           {user.vipBadge} VIP{user.vipLevel}
         </span>
       )}
+      {user.role === 'owner' && <span className="badge badge-owner">👑 Owner</span>}
       <NavLink to="/profile" className="user-chip">
         <Avatar name={user.displayName} color={user.avatarColor} size="sm" />
         <span className="chip-name">{user.displayName}</span>
@@ -53,6 +45,28 @@ function TopBar() {
         Log out
       </button>
     </header>
+  );
+}
+
+function BottomNav() {
+  const { user } = useAuth();
+  if (!user) return null;
+  const items = [
+    { to: '/rooms', icon: '🎉', label: 'Party' },
+    { to: '/events', icon: '🎁', label: 'Events' },
+    { to: '/messages', icon: '💬', label: 'Messages' },
+    { to: '/wallet', icon: '🪙', label: 'Wallet' },
+    { to: '/profile', icon: '👤', label: 'Me' },
+  ];
+  return (
+    <nav className="bottom-nav">
+      {items.map((it) => (
+        <NavLink key={it.to} to={it.to} className={({ isActive }) => `bnav-item ${isActive ? 'active' : ''}`}>
+          <span className="bnav-icon">{it.icon}</span>
+          <span>{it.label}</span>
+        </NavLink>
+      ))}
+    </nav>
   );
 }
 
@@ -83,56 +97,17 @@ function Shell() {
       <TopBar />
       <Routes>
         <Route path="/" element={<Navigate to="/rooms" replace />} />
-        <Route
-          path="/login"
-          element={
-            <PublicOnly>
-              <Login />
-            </PublicOnly>
-          }
-        />
-        <Route
-          path="/signup"
-          element={
-            <PublicOnly>
-              <Signup />
-            </PublicOnly>
-          }
-        />
-        <Route
-          path="/rooms"
-          element={
-            <RequireAuth>
-              <Rooms />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/rooms/:id"
-          element={
-            <RequireAuth>
-              <VoiceRoom />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/wallet"
-          element={
-            <RequireAuth>
-              <Wallet />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/profile"
-          element={
-            <RequireAuth>
-              <Profile />
-            </RequireAuth>
-          }
-        />
+        <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
+        <Route path="/signup" element={<PublicOnly><Signup /></PublicOnly>} />
+        <Route path="/rooms" element={<RequireAuth><Rooms /></RequireAuth>} />
+        <Route path="/rooms/:id" element={<RequireAuth><VoiceRoom /></RequireAuth>} />
+        <Route path="/events" element={<RequireAuth><Events /></RequireAuth>} />
+        <Route path="/messages" element={<RequireAuth><Messages /></RequireAuth>} />
+        <Route path="/wallet" element={<RequireAuth><Wallet /></RequireAuth>} />
+        <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
         <Route path="*" element={<Navigate to="/rooms" replace />} />
       </Routes>
+      <BottomNav />
     </div>
   );
 }

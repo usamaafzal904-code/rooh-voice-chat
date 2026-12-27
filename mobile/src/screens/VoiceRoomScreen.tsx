@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { RTCView, type MediaStream } from 'react-native-webrtc';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { api, type Gift, type Room, type RoomMember } from '../lib/api';
+import { api, type Gift, type LuckyGift, type Room, type RoomMember } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { getSocket } from '../lib/socket';
 import { VoiceEngine } from '../lib/voice';
@@ -38,6 +38,7 @@ export function VoiceRoomScreen({ route, navigation }: Props) {
   const [call, setCall] = useState<CallState | null>(null);
   const [error, setError] = useState('');
   const [gifts, setGifts] = useState<Gift[]>([]);
+  const [luckyGifts, setLuckyGifts] = useState<LuckyGift[]>([]);
   const [coins, setCoins] = useState(user?.coins ?? 0);
   const [giftTarget, setGiftTarget] = useState<LiveMember | null>(null);
   const [giftBusy, setGiftBusy] = useState('');
@@ -48,9 +49,10 @@ export function VoiceRoomScreen({ route, navigation }: Props) {
   callRef.current = call;
 
   useEffect(() => {
-    api<{ gifts: Gift[]; user: { coins: number } }>('/economy/overview')
+    api<{ gifts: Gift[]; luckyGifts: LuckyGift[]; user: { coins: number } }>('/economy/overview')
       .then((res) => {
         setGifts(res.gifts);
+        setLuckyGifts(res.luckyGifts || []);
         setCoins(res.user.coins);
       })
       .catch(() => {});
@@ -220,6 +222,30 @@ export function VoiceRoomScreen({ route, navigation }: Props) {
     const socket = await getSocket();
     socket.emit('call:reject', { callId: c.callId, toUserId: c.peer.id, reason: 'declined' });
     setCall(null);
+  }
+
+  async function sendLucky(gift: LuckyGift) {
+    const target = giftTarget;
+    if (!target) return;
+    setGiftBusy(gift.id);
+    try {
+      const res = await api<{ lucky: { multiplier: number; payout: number }; user: { coins: number } }>('/economy/lucky/send', {
+        method: 'POST',
+        body: JSON.stringify({ giftId: gift.id, toUserId: target.id, roomId }),
+      });
+      setCoins(res.user.coins);
+      const socket = await getSocket();
+      socket.emit('room:lucky', {
+        roomId,
+        lucky: { emoji: gift.emoji, name: gift.name, multiplier: res.lucky.multiplier, payout: res.lucky.payout, toName: target.displayName },
+      });
+      setGiftTarget(null);
+      Alert.alert('Lucky gift', `${gift.emoji} x${res.lucky.multiplier} → ${res.lucky.payout.toLocaleString()} coins`);
+    } catch (e) {
+      Alert.alert('Lucky gift', (e as Error).message);
+    } finally {
+      setGiftBusy('');
+    }
   }
 
   async function sendGift(gift: Gift) {
@@ -412,6 +438,27 @@ export function VoiceRoomScreen({ route, navigation }: Props) {
                 </Pressable>
               ))}
             </ScrollView>
+            {luckyGifts.length > 0 && (
+              <>
+                <Text style={[styles.muted, { marginTop: 14 }]}>🍀 Lucky gifts — receiver wins value × random multiplier</Text>
+                {luckyGifts.map((g) => (
+                  <Pressable
+                    key={g.id}
+                    disabled={giftBusy === g.id || coins < g.coins}
+                    onPress={() => sendLucky(g)}
+                    style={{
+                      flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, marginTop: 8,
+                      borderRadius: radius.md, borderWidth: 1, borderColor: 'rgba(245,196,81,0.35)',
+                      backgroundColor: 'rgba(245,196,81,0.08)', opacity: giftBusy === g.id || coins < g.coins ? 0.4 : 1,
+                    }}
+                  >
+                    <Text style={{ fontSize: 24 }}>{g.emoji}</Text>
+                    <Text style={{ color: colors.text, fontWeight: '600', flex: 1 }}>{g.name}</Text>
+                    <Text style={{ color: '#fde68a', fontWeight: '700' }}>🪙 {g.coins.toLocaleString()}</Text>
+                  </Pressable>
+                ))}
+              </>
+            )}
             <Button title="Close" variant="ghost" onPress={() => setGiftTarget(null)} style={{ marginTop: 8 }} />
           </View>
         </View>

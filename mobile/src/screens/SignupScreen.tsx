@@ -13,6 +13,7 @@ export function SignupScreen({ navigation }: Props) {
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -20,7 +21,7 @@ export function SignupScreen({ navigation }: Props) {
     setError('');
     setBusy(true);
     try {
-      await signup({ username: username.trim(), email: email.trim(), password, displayName: displayName.trim() });
+      await signup({ username: username.trim(), email: email.trim(), password, displayName: displayName.trim(), inviteCode: inviteCode.trim() });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -41,6 +42,7 @@ export function SignupScreen({ navigation }: Props) {
         <Field label="Display name" value={displayName} onChangeText={setDisplayName} placeholder="Ali Raza" />
         <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="ali@example.com" />
         <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry placeholder="At least 6 characters" />
+        <Field label="Invitation code (optional)" value={inviteCode} onChangeText={(t) => setInviteCode(t.toUpperCase())} autoCapitalize="characters" placeholder="e.g. Q3A5ZM" />
 
         <Button title={busy ? 'Creating…' : 'Create account'} onPress={onSubmit} disabled={busy} />
         <View style={{ marginTop: 18, alignItems: 'center' }}>

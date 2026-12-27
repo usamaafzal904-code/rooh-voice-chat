@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, type CallLog } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Avatar } from '../components/Avatar';
@@ -6,7 +7,8 @@ import { Avatar } from '../components/Avatar';
 const COLORS = ['#7c5cff', '#ff5c8a', '#22c55e', '#f59e0b', '#06b6d4', '#ec4899', '#8b5cf6', '#14b8a6'];
 
 export function Profile() {
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, logout } = useAuth();
+  const navigate = useNavigate();
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [bio, setBio] = useState(user?.bio || '');
   const [avatarColor, setAvatarColor] = useState(user?.avatarColor || COLORS[0]);
@@ -45,53 +47,54 @@ export function Profile() {
 
   return (
     <div className="page page-narrow">
-      <div className="eyebrow">Your profile</div>
+      <div className="eyebrow">Me</div>
       <h1 className="page-title">@{user.username}</h1>
       <p className="page-sub">This profile is saved on the server and follows you to every device.</p>
 
-      <div className="card" style={{ marginTop: 26 }}>
-        <div className="row" style={{ gap: 18, marginBottom: 24 }}>
+      <div className="card card-gold" style={{ marginTop: 20 }}>
+        <div className="row" style={{ gap: 16, flexWrap: 'wrap' }}>
           <Avatar name={displayName || user.displayName} color={avatarColor} size="xl" />
-          <div>
-            <div style={{ fontSize: 20, fontWeight: 700 }}>{displayName || user.displayName}</div>
+          <div style={{ flex: 1, minWidth: 180 }}>
+            <div style={{ fontSize: 20, fontWeight: 800 }}>{displayName || user.displayName}</div>
             <div className="muted">@{user.username}</div>
-            <div className="muted" style={{ marginTop: 4 }}>
-              Joined {new Date(user.createdAt).toLocaleDateString()}
+            <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+              {user.vipLevel > 0 && <span className="badge badge-vip">{user.vipBadge} {user.vipName}</span>}
+              {user.role === 'owner' && <span className="badge badge-owner">👑 Owner</span>}
+              {user.role === 'admin' && <span className="badge badge-accent">Admin</span>}
+              <span className="badge">🪙 {user.coins.toLocaleString()}</span>
             </div>
+            <div className="muted" style={{ marginTop: 6 }}>Joined {new Date(user.createdAt).toLocaleDateString()}</div>
           </div>
         </div>
+        <div className="divider" />
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <button className="btn btn-primary" onClick={() => navigate('/wallet')}>🪙 Wallet &amp; VIP</button>
+          <button className="btn" onClick={() => navigate('/events')}>🎁 Daily task &amp; invite</button>
+          <button
+            className="btn btn-danger"
+            onClick={() => {
+              logout();
+              navigate('/login');
+            }}
+          >
+            Log out
+          </button>
+        </div>
+      </div>
 
+      <div className="card" style={{ marginTop: 18 }}>
+        <h3 className="section-title">Edit profile</h3>
         {error && <div className="form-error">{error}</div>}
         {saved && <div className="form-success">Profile updated.</div>}
-
         <form onSubmit={onSave}>
           <div className="field">
-            <label className="label" htmlFor="displayName">
-              Display name
-            </label>
-            <input
-              id="displayName"
-              className="input"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              maxLength={40}
-            />
+            <label className="label" htmlFor="displayName">Display name</label>
+            <input id="displayName" className="input" value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={40} />
           </div>
-
           <div className="field">
-            <label className="label" htmlFor="bio">
-              Bio
-            </label>
-            <textarea
-              id="bio"
-              className="textarea"
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              maxLength={160}
-              placeholder="A line about you"
-            />
+            <label className="label" htmlFor="bio">Bio</label>
+            <textarea id="bio" className="textarea" value={bio} onChange={(e) => setBio(e.target.value)} maxLength={160} placeholder="A line about you" />
           </div>
-
           <div className="field">
             <span className="label">Avatar colour</span>
             <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
@@ -102,34 +105,25 @@ export function Profile() {
                   onClick={() => setAvatarColor(c)}
                   aria-label={`Choose ${c}`}
                   style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: '50%',
-                    background: c,
-                    border: avatarColor === c ? '3px solid #fff' : '2px solid transparent',
-                    cursor: 'pointer',
+                    width: 34, height: 34, borderRadius: '50%', background: c,
+                    border: avatarColor === c ? '3px solid #fff' : '2px solid transparent', cursor: 'pointer',
                   }}
                 />
               ))}
             </div>
           </div>
-
           <button className="btn btn-primary" type="submit" disabled={saving}>
             {saving ? <span className="spinner" /> : 'Save changes'}
           </button>
         </form>
       </div>
 
-      <div className="card" style={{ marginTop: 20 }}>
+      <div className="card" style={{ marginTop: 18 }}>
         <h3 className="section-title">Recent calls</h3>
         {calls.length === 0 ? (
-          <div className="empty" style={{ padding: '32px 20px' }}>
-            <div className="empty-icon">📞</div>
-            <h3>No calls yet</h3>
-            <p>Join a voice room and tap Call on someone to start a 1-on-1 conversation.</p>
-          </div>
+          <p className="muted">No calls yet. Join a voice room and tap Call on someone.</p>
         ) : (
-          <div className="stack" style={{ gap: 4 }}>
+          <div className="stack" style={{ gap: 2 }}>
             {calls.map((c) => (
               <div key={c.id} className="member-row">
                 <Avatar name={c.peer.displayName} color={c.peer.avatarColor} size="sm" />

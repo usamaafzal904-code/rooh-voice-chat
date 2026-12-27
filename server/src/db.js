@@ -117,4 +117,84 @@ ensureColumn('users', 'last_daily_bonus', 'TEXT');
 ensureColumn('rooms', 'vip_only', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('rooms', 'min_vip_level', 'INTEGER NOT NULL DEFAULT 0');
 
+// --- v3: owner/admin, invite codes, daily task cycle, lucky gifts, offline merchants ---
+ensureColumn('users', 'role', "TEXT NOT NULL DEFAULT 'user'");
+ensureColumn('users', 'invite_code', 'TEXT');
+ensureColumn('users', 'invited_by', 'INTEGER');
+ensureColumn('users', 'daily_cycle_day', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('users', 'daily_cycle_start', 'TEXT');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS invite_rewards (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  inviter_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  invitee_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  coins INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS merchants (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  contact TEXT NOT NULL DEFAULT '',
+  region TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS admin_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  admin_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  target_user_id INTEGER,
+  action TEXT NOT NULL,
+  amount INTEGER NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS lucky_gift_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  room_id INTEGER REFERENCES rooms(id) ON DELETE SET NULL,
+  from_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  to_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  gift_id TEXT NOT NULL,
+  gift_name TEXT NOT NULL,
+  gift_emoji TEXT NOT NULL,
+  coins INTEGER NOT NULL,
+  multiplier REAL NOT NULL DEFAULT 1,
+  payout INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_invite_rewards_inviter ON invite_rewards(inviter_id);
+CREATE INDEX IF NOT EXISTS idx_lucky_events_room ON lucky_gift_events(room_id);
+CREATE INDEX IF NOT EXISTS idx_admin_logs_admin ON admin_logs(admin_id);
+`);
+
+// Backfill invite codes for accounts created before v3.
+const missingCodes = db.prepare("SELECT id FROM users WHERE invite_code IS NULL OR invite_code = ''").all();
+if (missingCodes.length) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const upd = db.prepare('UPDATE users SET invite_code = ? WHERE id = ?');
+  for (const row of missingCodes) {
+    let code = '';
+    for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+    upd.run(code, row.id);
+  }
+}
+
+// The first account (id 1) is the owner unless an owner already exists.
+const owner = db.prepare("SELECT id FROM users WHERE role = 'owner'").get();
+if (!owner) {
+  const first = db.prepare('SELECT id FROM users ORDER BY id LIMIT 1').get();
+  if (first) db.prepare("UPDATE users SET role = 'owner' WHERE id = ?").run(first.id);
+}
+
+// The owner holds a trillion+ coin balance (coin distribution authority).
+const ownerRow = db.prepare("SELECT id, coins FROM users WHERE role = 'owner' ORDER BY id LIMIT 1").get();
+if (ownerRow && Number(ownerRow.coins) < 1_000_000_000_000_000) {
+  db.prepare('UPDATE users SET coins = ? WHERE id = ?').run(1_000_000_000_000_000, ownerRow.id);
+}
+
 export default db;

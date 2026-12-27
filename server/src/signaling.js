@@ -106,6 +106,28 @@ export function attachSignaling(io) {
       });
     });
 
+    // Lucky gift animation broadcast (multiplier + payout come from the REST response).
+    socket.on('room:lucky', ({ roomId, lucky }) => {
+      const id = Number(roomId);
+      if (!lucky) return;
+      io.to(`room:${id}`).emit('room:lucky', {
+        roomId: id,
+        lucky: { ...lucky, fromUserId: user.id, fromName: user.display_name },
+      });
+    });
+
+    // Emoji reaction broadcast.
+    socket.on('room:emoji', ({ roomId, emoji }) => {
+      const id = Number(roomId);
+      if (!emoji) return;
+      io.to(`room:${id}`).emit('room:emoji', {
+        roomId: id,
+        emoji: String(emoji).slice(0, 8),
+        userId: user.id,
+        userName: user.display_name,
+      });
+    });
+
     // ---- WebRTC relay (room mesh + 1-on-1 calls) ----
     const relay = (event) => (payload) => {
       const targetSocketId = payload?.toSocketId || onlineSockets.get(Number(payload?.toUserId));

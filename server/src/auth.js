@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import db from './db.js';
-import { effectiveVipLevel, vipInfo, todayKey } from './economy.js';
+import { publicUserWithEconomy } from './economy.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'rooh-dev-secret-change-me';
 const TOKEN_TTL = '30d';
@@ -18,25 +18,15 @@ export function verifyToken(token) {
 }
 
 export function publicUser(row) {
-  if (!row) return null;
-  const level = effectiveVipLevel(row);
-  const info = vipInfo(level);
-  return {
-    id: row.id,
-    username: row.username,
-    displayName: row.display_name,
-    bio: row.bio,
-    avatarColor: row.avatar_color,
-    createdAt: row.created_at,
-    coins: Number(row.coins) || 0,
-    vipLevel: level,
-    vipName: info.name,
-    vipBadge: info.badge,
-    vipColor: info.color,
-    vipExpiresAt: level > 0 ? row.vip_expires_at : null,
-    vipPoints: Number(row.vip_points) || 0,
-    dailyBonusAvailable: row.last_daily_bonus !== todayKey(),
-  };
+  return publicUserWithEconomy(row);
+}
+
+/** Express middleware: requires an owner or admin role. */
+export function requireAdmin(req, res, next) {
+  if (!req.user || (req.user.role !== 'owner' && req.user.role !== 'admin')) {
+    return res.status(403).json({ error: 'Owner/admin access required' });
+  }
+  next();
 }
 
 export function getUserById(id) {

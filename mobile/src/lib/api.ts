@@ -69,7 +69,10 @@ export interface User {
   vipColor: string;
   vipExpiresAt: string | null;
   vipPoints: number;
+  role: 'user' | 'admin' | 'owner';
+  inviteCode: string | null;
   dailyBonusAvailable: boolean;
+  dailyCycleDay: number;
 }
 
 export interface Room {
@@ -121,17 +124,55 @@ export interface CoinTransaction {
   createdAt: string;
 }
 
+export interface LuckyGift {
+  id: string;
+  name: string;
+  emoji: string;
+  coins: number;
+}
+
+export interface Merchant {
+  id: number;
+  name: string;
+  contact: string;
+  region: string;
+  note: string;
+}
+
+export interface DailyState {
+  available: boolean;
+  cycleDay: number;
+  cycleDays: number;
+  amount: number;
+  day7Bonus: number;
+  nextDay: number;
+}
+
+export interface InviteStats {
+  code: string | null;
+  rewardPerInvite: number;
+  inviteeWelcome: number;
+  totalEarned: number;
+  invitedCount: number;
+  invited: { id: number; username: string; displayName: string; avatarColor: string; createdAt: string; reward: number }[];
+}
+
 export interface EconomyOverview {
   user: User;
   vip: { level: number; info: VipLevel; levels: VipLevel[]; expiresAt: string | null; points: number };
   gifts: Gift[];
+  luckyGifts: LuckyGift[];
+  emojis: string[];
   packages: CoinPackage[];
+  merchants: Merchant[];
   transactions: CoinTransaction[];
+  daily: DailyState;
   dailyBonusAvailable: boolean;
   dailyBonusAmount: number;
+  invite: InviteStats;
 }
 
-export interface RoomMember extends User {
+export interface RoomMember extends Omit<User, 'role'> {
   role: string;
   joinedAt: string;
 }

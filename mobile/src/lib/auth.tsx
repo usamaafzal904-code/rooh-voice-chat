@@ -6,7 +6,7 @@ interface AuthContextValue {
   user: User | null;
   loading: boolean;
   login: (identifier: string, password: string) => Promise<void>;
-  signup: (input: { username: string; email: string; password: string; displayName?: string }) => Promise<void>;
+  signup: (input: { username: string; email: string; password: string; displayName?: string; inviteCode?: string }) => Promise<void>;
   logout: () => void;
   updateUser: (user: User) => void;
 }
@@ -44,7 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(res.user);
   }
 
-  async function signup(input: { username: string; email: string; password: string; displayName?: string }) {
+  async function signup(input: { username: string; email: string; password: string; displayName?: string; inviteCode?: string }) {
     const res = await api<{ token: string; user: User }>('/auth/signup', {
       method: 'POST',
       body: JSON.stringify(input),

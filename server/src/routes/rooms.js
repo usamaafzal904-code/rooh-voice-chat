@@ -75,7 +75,7 @@ router.post('/', (req, res) => {
   const max = Math.min(requestedMax, plan.roomLimit);
 
   // VIP-only rooms require at least VIP Bronze to create.
-  const minLevel = vipOnly ? Math.max(1, Math.min(Number(minVipLevel) || 1, 4)) : 0;
+  const minLevel = vipOnly ? Math.max(1, Math.min(Number(minVipLevel) || 1, 8)) : 0;
   if (minLevel > 0 && level < minLevel) {
     return res.status(403).json({
       error: `VIP-only rooms need ${vipInfo(minLevel).name} or higher — upgrade your VIP first`,

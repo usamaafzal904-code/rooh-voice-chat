@@ -18,7 +18,9 @@
       "bundleIdentifier": "com.rooh.voicechat",
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Rooh Voice Chat uses your microphone so you can talk in voice rooms and 1-on-1 calls.",
-        "UIBackgroundModes": ["audio"]
+        "UIBackgroundModes": [
+          "audio"
+        ]
       }
     },
     "android": {
@@ -33,7 +35,9 @@
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.BLUETOOTH_CONNECT"
-      ]
+      ],
+      "versionCode": 1,
+      "softwareKeyboardLayoutMode": "resize"
     },
     "plugins": [
       [
@@ -46,7 +50,7 @@
       "expo-secure-store"
     ],
     "extra": {
-      "apiUrl": "https://your-server.example.com"
+      "apiUrl": "https://closes-suitable-thanks-pool.trycloudflare.com"
     }
   }
 }

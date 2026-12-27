@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { api, type Gift, type Room, type RoomMember } from '../lib/api';
+import { api, type Gift, type LuckyGift, type Room, type RoomMember } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { getSocket } from '../lib/socket';
 import { VoiceEngine } from '../lib/voice';
@@ -30,9 +30,13 @@ export function VoiceRoom() {
   const [call, setCall] = useState<CallState | null>(null);
   const [toast, setToast] = useState('');
   const [gifts, setGifts] = useState<Gift[]>([]);
+  const [luckyGifts, setLuckyGifts] = useState<LuckyGift[]>([]);
+  const [emojis, setEmojis] = useState<string[]>([]);
+  const [giftTab, setGiftTab] = useState<'gifts' | 'lucky'>('gifts');
   const [giftTarget, setGiftTarget] = useState<LiveMember | null>(null);
   const [giftBusy, setGiftBusy] = useState('');
   const [giftBanner, setGiftBanner] = useState<{ emoji: string; text: string } | null>(null);
+  const [emojiFloats, setEmojiFloats] = useState<{ id: number; emoji: string; left: number }[]>([]);
   const [coins, setCoins] = useState<number>(user?.coins ?? 0);
 
   const engineRef = useRef<VoiceEngine | null>(null);
@@ -46,9 +50,11 @@ export function VoiceRoom() {
 
   // Load gift catalogue + current coin balance
   useEffect(() => {
-    api<{ gifts: Gift[]; user: { coins: number } }>('/economy/overview')
+    api<{ gifts: Gift[]; luckyGifts: LuckyGift[]; emojis: string[]; user: { coins: number } }>('/economy/overview')
       .then((res) => {
         setGifts(res.gifts);
+        setLuckyGifts(res.luckyGifts || []);
+        setEmojis(res.emojis || []);
         setCoins(res.user.coins);
       })
       .catch(() => {});
@@ -145,9 +151,27 @@ export function VoiceRoom() {
       window.setTimeout(() => setGiftBanner(null), 3500);
     };
 
+    const onLucky = (payload: { roomId: number; lucky: { emoji: string; name: string; multiplier: number; payout: number; fromName: string; toName?: string } }) => {
+      if (payload.roomId !== roomId) return;
+      setGiftBanner({
+        emoji: payload.lucky.emoji,
+        text: `${payload.lucky.fromName} sent ${payload.lucky.name}${payload.lucky.toName ? ` to ${payload.lucky.toName}` : ''} — x${payload.lucky.multiplier} → ${payload.lucky.payout.toLocaleString()} coins!`,
+      });
+      window.setTimeout(() => setGiftBanner(null), 4000);
+    };
+
+    const onEmoji = (payload: { roomId: number; emoji: string; userName: string }) => {
+      if (payload.roomId !== roomId) return;
+      const id = Date.now() + Math.random();
+      setEmojiFloats((prev) => [...prev, { id, emoji: payload.emoji, left: 20 + Math.random() * 60 }]);
+      window.setTimeout(() => setEmojiFloats((prev) => prev.filter((e) => e.id !== id)), 1700);
+    };
+
     socket.on('room:members', onMembers);
     socket.on('room:speaking', onSpeaking);
     socket.on('room:gift', onGift);
+    socket.on('room:lucky', onLucky);
+    socket.on('room:emoji', onEmoji);
     socket.on('room:peer-joined', onPeerJoined);
     socket.on('call:incoming', onIncoming);
     socket.on('call:accepted', onAccepted);
@@ -158,6 +182,8 @@ export function VoiceRoom() {
       socket.off('room:members', onMembers);
       socket.off('room:speaking', onSpeaking);
       socket.off('room:gift', onGift);
+      socket.off('room:lucky', onLucky);
+      socket.off('room:emoji', onEmoji);
       socket.off('room:peer-joined', onPeerJoined);
       socket.off('call:incoming', onIncoming);
       socket.off('call:accepted', onAccepted);
@@ -267,6 +293,33 @@ export function VoiceRoom() {
     } finally {
       setGiftBusy('');
     }
+  }
+
+  async function sendLucky(gift: LuckyGift) {
+    const target = giftTarget;
+    if (!target) return;
+    setGiftBusy(gift.id);
+    try {
+      const res = await api<{ lucky: { multiplier: number; payout: number }; user: { coins: number } }>('/economy/lucky/send', {
+        method: 'POST',
+        body: JSON.stringify({ giftId: gift.id, toUserId: target.id, roomId }),
+      });
+      setCoins(res.user.coins);
+      getSocket().emit('room:lucky', {
+        roomId,
+        lucky: { emoji: gift.emoji, name: gift.name, multiplier: res.lucky.multiplier, payout: res.lucky.payout, toName: target.displayName },
+      });
+      setGiftTarget(null);
+      showToast(`${gift.emoji} ${gift.name} → x${res.lucky.multiplier} = ${res.lucky.payout.toLocaleString()} coins`);
+    } catch (err) {
+      showToast((err as Error).message);
+    } finally {
+      setGiftBusy('');
+    }
+  }
+
+  function sendEmoji(emoji: string) {
+    getSocket().emit('room:emoji', { roomId, emoji });
   }
 
   function hangUp() {
@@ -445,21 +498,46 @@ export function VoiceRoom() {
             <div className="muted">Send a gift to</div>
             <div className="call-name" style={{ fontSize: 20 }}>{giftTarget.displayName}</div>
             <div className="muted" style={{ marginTop: 4 }}>Your balance: 🪙 {coins.toLocaleString()}</div>
-            <div className="gift-grid">
-              {gifts.map((g) => (
-                <button
-                  key={g.id}
-                  className="gift-item"
-                  disabled={giftBusy === g.id || coins < g.coins}
-                  onClick={() => sendGift(g)}
-                  title={coins < g.coins ? 'Not enough coins' : `Send ${g.name}`}
-                >
-                  <span className="gift-emoji">{g.emoji}</span>
-                  <span className="gift-name">{g.name}</span>
-                  <span className="gift-cost">🪙 {g.coins}</span>
-                </button>
-              ))}
+            <div className="tabs" style={{ marginTop: 14, marginBottom: 0, justifyContent: 'center' }}>
+              <button className={`tab ${giftTab === 'gifts' ? 'active' : ''}`} onClick={() => setGiftTab('gifts')}>🎁 Gifts</button>
+              <button className={`tab ${giftTab === 'lucky' ? 'active' : ''}`} onClick={() => setGiftTab('lucky')}>🍀 Lucky gifts</button>
             </div>
+            {giftTab === 'gifts' ? (
+              <div className="gift-grid">
+                {gifts.map((g) => (
+                  <button
+                    key={g.id}
+                    className="gift-item"
+                    disabled={giftBusy === g.id || coins < g.coins}
+                    onClick={() => sendGift(g)}
+                    title={coins < g.coins ? 'Not enough coins' : `Send ${g.name}`}
+                  >
+                    <span className="gift-emoji">{g.emoji}</span>
+                    <span className="gift-name">{g.name}</span>
+                    <span className="gift-cost">🪙 {g.coins.toLocaleString()}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <>
+                <p className="muted" style={{ marginTop: 10 }}>Receiver wins the gift value × a random multiplier (up to x100).</p>
+                <div className="gift-grid">
+                  {luckyGifts.map((g) => (
+                    <button
+                      key={g.id}
+                      className="gift-item"
+                      disabled={giftBusy === g.id || coins < g.coins}
+                      onClick={() => sendLucky(g)}
+                      title={coins < g.coins ? 'Not enough coins' : `Send ${g.name}`}
+                    >
+                      <span className="gift-emoji">{g.emoji}</span>
+                      <span className="gift-name">{g.name}</span>
+                      <span className="gift-cost">🪙 {g.coins.toLocaleString()}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
             <button className="btn btn-ghost btn-block" style={{ marginTop: 14 }} onClick={() => setGiftTarget(null)}>
               Close
             </button>
@@ -471,6 +549,21 @@ export function VoiceRoom() {
         <div className="gift-banner">
           <span className="gift-banner-emoji">{giftBanner.emoji}</span>
           <span>{giftBanner.text}</span>
+        </div>
+      )}
+
+      {emojiFloats.map((e) => (
+        <span key={e.id} className="emoji-float" style={{ left: `${e.left}%`, bottom: 120 }}>{e.emoji}</span>
+      ))}
+
+      {joined && emojis.length > 0 && (
+        <div className="card" style={{ marginTop: 16 }}>
+          <div className="muted" style={{ marginBottom: 4 }}>Send an emoji reaction</div>
+          <div className="emoji-bar">
+            {emojis.map((e) => (
+              <button key={e} className="emoji-btn" onClick={() => sendEmoji(e)}>{e}</button>
+            ))}
+          </div>
         </div>
       )}
 
