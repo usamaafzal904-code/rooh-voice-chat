@@ -145,8 +145,9 @@ export function useVoiceRoom(socket: Socket | null, roomId: string | null, mySoc
   const syncPeers = useCallback(
     (participantSocketIds: string[]) => {
       participantsRef.current = participantSocketIds;
-      const me = myIdRef.current;
-      if (!socket || !me) return;
+      if (!socket) return;
+      const me = myIdRef.current ?? socket.id ?? null;
+      if (!me) return;
       const wanted = new Set(participantSocketIds.filter((id) => id !== me));
       [...peers.current.keys()].forEach((id) => {
         if (!wanted.has(id)) closePeer(id);
@@ -170,6 +171,13 @@ export function useVoiceRoom(socket: Socket | null, roomId: string | null, mySoc
     },
     [socket, createPeer, closePeer],
   );
+
+  // Our own socket id arrives a moment after the room state; connect once it is known.
+  useEffect(() => {
+    if (mySocketId && participantsRef.current.length > 0) {
+      syncPeers(participantsRef.current);
+    }
+  }, [mySocketId, syncPeers]);
 
   /** Rebuild every connection so the new audio state is negotiated. */
   const rebuild = useCallback(() => {

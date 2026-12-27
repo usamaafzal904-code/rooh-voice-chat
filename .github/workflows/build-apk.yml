@@ -1,0 +1,636 @@
+name: Build Android APK
+
+# ============================================================
+# WORKFLOW VERSION: v14
+# v14 ka asal fix: "Run workflow" button gayab hone ki sab se bari
+# wajah yeh hoti hai ke workflow file default branch (main/master)
+# par na ho, ya file ka naam .github/workflows/ ke andar ghalat ho.
+# Is liye v14 mein DONO trigger hain:
+#   - workflow_dispatch : "Run workflow" button ke liye
+#   - push              : file commit hote hi build KHUD chal jaye,
+#                         button ki zaroorat hi na pade
+# push trigger sirf tab chalta hai jab .github/workflows/build-apk.yml
+# khud badle - yani jab aap yeh file save/commit karenge, build
+# turant shuru ho jayega.
+# Agar log mein "WORKFLOW VERSION: v14" na dikhe to matlab
+# yeh file GitHub par lagai hi nahi gayi.
+# ============================================================
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+      - rooh-apk-build
+
+env:
+  EXPO_PUBLIC_API_URL: "https://4100-inn4ijlwulnlknp0ovv2a.e2b.app"
+  EXPO_NO_TELEMETRY: "1"
+  CI: "1"
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false"
+
+jobs:
+  # ----------------------------------------------------------
+  # JOB 0: EXPO_TOKEN check
+  # ----------------------------------------------------------
+  detect:
+    name: Detect build mode
+    runs-on: ubuntu-latest
+    outputs:
+      has_token: ${{ steps.check.outputs.has_token }}
+    steps:
+      - name: Check EXPO_TOKEN
+        id: check
+        env:
+          TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          echo "::group::WORKFLOW VERSION v14 - detect"
+          set -x
+          echo "WORKFLOW VERSION: v14"
+          if [ -n "$TOKEN" ]; then
+            echo "has_token=true" >> "$GITHUB_OUTPUT"
+            echo "EXPO_TOKEN mil gaya -> EAS cloud build chalega."
+          else
+            echo "has_token=false" >> "$GITHUB_OUTPUT"
+            echo "EXPO_TOKEN nahi hai -> local build chalega."
+          fi
+          echo "::endgroup::"
+
+  # ----------------------------------------------------------
+  # JOB 1: EAS CLOUD BUILD (prebuild/Gradle bilkul nahi)
+  # ----------------------------------------------------------
+  eas-build:
+    name: EAS cloud build (no prebuild, no Gradle)
+    needs: detect
+    if: needs.detect.outputs.has_token == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Show app config
+        run: |
+          # Group jaan boojh kar nahi lagaya - group band rehta hai aur config
+          # chhup jati hai. Ab app.json hamesha log mein khula nazar aayega.
+          set -x
+          echo "WORKFLOW VERSION: v14"
+          FOUND=""
+          for f in app.json app.config.js app.config.ts app.config.mjs app.config.cjs; do
+            if [ -f "$f" ]; then
+              echo "----- $f MILA -----"
+              cat "$f"
+              FOUND="$f"
+            fi
+          done
+          if [ -z "$FOUND" ]; then
+            echo "::error::app.json / app.config.js / app.config.ts - koi bhi nahi mila."
+            exit 1
+          fi
+          echo "Use ho rahi config: $FOUND"
+          echo "########## config KHATAM ##########"
+
+      - name: Ensure eas.json
+        run: |
+          echo "::group::Ensure eas.json"
+          set -x
+          if [ ! -f eas.json ]; then
+            echo "eas.json nahi tha - bana rahe hain (preview profile = APK)."
+            cat > eas.json <<'JSON'
+          {
+            "cli": { "version": ">= 5.0.0", "appVersionSource": "remote" },
+            "build": {
+              "preview": {
+                "distribution": "internal",
+                "android": { "buildType": "apk" }
+              },
+              "production": {
+                "android": { "buildType": "app-bundle" }
+              }
+            }
+          }
+          JSON
+          else
+            echo "eas.json pehle se maujood hai:"
+            cat eas.json
+          fi
+          echo "::endgroup::"
+
+      - name: Install dependencies
+        run: |
+          echo "::group::npm install"
+          set -x
+          if [ -f package-lock.json ]; then
+            npm ci --legacy-peer-deps --no-audit --no-fund || npm install --legacy-peer-deps --no-audit --no-fund
+          else
+            npm install --legacy-peer-deps --no-audit --no-fund
+          fi
+          echo "::endgroup::"
+
+      - name: EAS build (cloud)
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          echo "::group::EAS build"
+          set -x
+          set +e
+          npx --yes eas-cli@latest build \
+            --platform android \
+            --profile preview \
+            --non-interactive \
+            --wait \
+            --json > /tmp/eas.json 2> /tmp/eas.err
+          RC=$?
+          echo "eas exit code: $RC"
+          echo "----- eas stderr -----"
+          cat /tmp/eas.err || true
+          echo "----- eas stdout (pehli 80 lines) -----"
+          head -80 /tmp/eas.json || true
+          echo "::endgroup::"
+          if [ $RC -ne 0 ]; then
+            echo "::error::EAS build fail hua. Upar ka log dekhein."
+            exit 1
+          fi
+
+      - name: Download APK
+        run: |
+          echo "::group::Download APK"
+          set -x
+          node -e '
+          const fs=require("fs");
+          let t=fs.readFileSync("/tmp/eas.json","utf8");
+          const i=t.indexOf("["); const j=t.lastIndexOf("]");
+          if(i<0||j<0){ console.error("JSON nahi mila"); process.exit(1); }
+          const d=JSON.parse(t.slice(i,j+1));
+          const b=Array.isArray(d)?d[0]:d;
+          if(!b.artifacts||!b.artifacts.buildUrl){ console.error("buildUrl nahi mila"); process.exit(1); }
+          console.log(b.artifacts.buildUrl);
+          ' > /tmp/apk_url.txt
+          cat /tmp/apk_url.txt
+          URL=$(cat /tmp/apk_url.txt)
+          mkdir -p out
+          curl -fsSL -o out/app-release.apk "$URL"
+          ls -lh out/
+          echo "::endgroup::"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: rooh-voice-chat-apk
+          path: out/*.apk
+          if-no-files-found: error
+
+  # ----------------------------------------------------------
+  # JOB 2: LOCAL BUILD (fallback)
+  # ----------------------------------------------------------
+  local-build:
+    name: Local build (prebuild + Gradle)
+    needs: [detect, eas-build]
+    if: always() && (needs.detect.outputs.has_token != 'true' || needs.eas-build.result != 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Ensure lock file exists
+        run: |
+          echo "::group::WORKFLOW VERSION v14 - lock file"
+          set -x
+          echo "WORKFLOW VERSION: v14"
+          if [ ! -f package-lock.json ]; then
+            echo "package-lock.json nahi mili - bana rahe hain..."
+            npm install --package-lock-only --legacy-peer-deps --no-audit --no-fund
+          else
+            echo "package-lock.json maujood hai."
+          fi
+          echo "::endgroup::"
+
+      - name: Install dependencies
+        run: |
+          echo "::group::npm install"
+          set -x
+          npm install --legacy-peer-deps --no-audit --no-fund
+          echo "::endgroup::"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Use Android SDK
+        run: |
+          echo "::group::Use Android SDK"
+          set -x
+          SDK=""
+
+          if [ -n "$ANDROID_HOME" ] && [ -d "$ANDROID_HOME" ]; then
+            SDK="$ANDROID_HOME"
+          elif [ -n "$ANDROID_SDK_ROOT" ] && [ -d "$ANDROID_SDK_ROOT" ]; then
+            SDK="$ANDROID_SDK_ROOT"
+          fi
+
+          if [ -z "$SDK" ]; then
+            for d in /usr/local/lib/android/sdk "$HOME/Android/Sdk" /opt/android-sdk; do
+              if [ -d "$d" ]; then SDK="$d"; break; fi
+            done
+          fi
+
+          if [ -z "$SDK" ]; then
+            echo "Preinstalled SDK nahi mila - commandline-tools install kar rahe hain..."
+            SDK="$HOME/android-sdk"
+            mkdir -p "$SDK/cmdline-tools"
+            curl -fsSL -o /tmp/tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q -o /tmp/tools.zip -d "$SDK/cmdline-tools"
+            rm -rf "$SDK/cmdline-tools/latest"
+            mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest"
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0" || true
+          fi
+
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+            echo "::warning::Android SDK nahi mila - Gradle step khud dobara koshish karega."
+            echo "::endgroup::"
+            exit 0
+          fi
+
+          echo "Android SDK: $SDK"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          ls "$SDK" || true
+          echo "::endgroup::"
+
+      - name: Show app config
+        run: |
+          echo "::group::App config check"
+          set -x
+          FOUND=""
+          for f in app.json app.config.js app.config.ts app.config.mjs app.config.cjs; do
+            if [ -f "$f" ]; then
+              echo "----- $f MILA -----"
+              cat "$f"
+              FOUND="$f"
+            fi
+          done
+          if [ -z "$FOUND" ]; then
+            echo "::error::app.json / app.config.js / app.config.ts - koi bhi nahi mila. Expo prebuild nahi chal sakta."
+            exit 1
+          fi
+          echo "Use ho rahi config: $FOUND"
+          echo "----- package.json (expo entry) -----"
+          grep -n '"expo"' package.json || echo "package.json mein expo nahi hai"
+          echo "----- icon check -----"
+          ls -l assets/images/icon.png || echo "::warning::assets/images/icon.png NAHI MILA"
+          echo "::endgroup::"
+
+      # ========================================================
+      # v9 KA ASAL FIX - app.json ke android.dangerous ko theek
+      # karo. Pichle run mein prebuild yahin mar raha tha:
+      #   Error: [android.dangerous]:
+      # ========================================================
+      - name: Sanitize app config (android.dangerous)
+        run: |
+          echo "::group::Sanitize app config"
+          set -x
+          set +e
+
+          if [ ! -f app.json ]; then
+            echo "app.json nahi hai (app.config.js/ts use ho raha hai) - yeh step skip."
+            echo "::endgroup::"
+            exit 0
+          fi
+
+          cp app.json app.json.bak
+
+          node <<'NODE'
+          const fs = require('fs');
+          const raw = fs.readFileSync('app.json', 'utf8');
+          let cfg;
+          try {
+            cfg = JSON.parse(raw);
+          } catch (e) {
+            console.error('::error::app.json valid JSON nahi hai: ' + e.message);
+            process.exit(1);
+          }
+
+          const expo = cfg.expo || cfg;
+          if (!expo.android) {
+            console.log('android section nahi hai - koi masla nahi.');
+            process.exit(0);
+          }
+
+          const d = expo.android.dangerous;
+          if (!d) {
+            console.log('android.dangerous nahi hai - koi masla nahi.');
+            process.exit(0);
+          }
+
+          console.log('----- android.dangerous (jo mila) -----');
+          console.log(JSON.stringify(d, null, 2));
+
+          const BOOL_KEYS = [
+            'usesCleartextTraffic',
+            'enableProguardInReleaseBuilds',
+            'enableShrinkResourcesInReleaseBuilds',
+            'networkInspector'
+          ];
+          const ALLOWED = BOOL_KEYS.concat([
+            'extraProguardRules',
+            'extraMavenRepos',
+            'manifestApplicationAttributes'
+          ]);
+
+          let changed = false;
+
+          for (const k of Object.keys(d)) {
+            if (!ALLOWED.includes(k)) {
+              console.log('ghair-maroof key hata rahe hain: ' + k);
+              delete d[k];
+              changed = true;
+            }
+          }
+
+          for (const k of BOOL_KEYS) {
+            if (k in d && typeof d[k] !== 'boolean') {
+              const v = String(d[k]).trim().toLowerCase();
+              d[k] = (v === 'true' || v === '1' || v === 'yes');
+              console.log(k + ' ko boolean bana diya -> ' + d[k]);
+              changed = true;
+            }
+          }
+
+          if (Object.keys(d).length === 0) {
+            console.log('android.dangerous khali ho gaya - poora hata rahe hain.');
+            delete expo.android.dangerous;
+            changed = true;
+          }
+
+          if (changed) {
+            fs.writeFileSync('app.json', JSON.stringify(cfg, null, 2) + '\n');
+            console.log('----- app.json update ho gaya -----');
+            console.log(JSON.stringify(cfg, null, 2));
+          } else {
+            console.log('android.dangerous theek hai - koi tabdeeli nahi ki.');
+          }
+          NODE
+
+          echo "sanitize exit code: $?"
+          echo "::endgroup::"
+
+      - name: Ensure expo dependency
+        run: |
+          echo "::group::Ensure expo dependency"
+          set -x
+          if node -e "const p=require('./package.json'); process.exit((p.dependencies&&p.dependencies.expo)?0:1)"; then
+            echo "package.json mein expo maujood hai."
+          else
+            echo "package.json mein expo NAHI hai - add kar rahe hain..."
+            npm install expo --legacy-peer-deps --no-audit --no-fund
+          fi
+          echo "::endgroup::"
+
+      - name: Verify expo CLI
+        run: |
+          echo "::group::Verify expo CLI"
+          set -x
+          node -v
+          npm -v
+
+          if [ ! -d node_modules/expo ]; then
+            echo "node_modules/expo nahi mila - install kar rahe hain..."
+            npm install expo --legacy-peer-deps --no-audit --no-fund || true
+          fi
+
+          if [ -d node_modules/expo ]; then
+            node -e "console.log('expo version:', require('./node_modules/expo/package.json').version)" || true
+          else
+            echo "::warning::node_modules/expo ab bhi nahi mila"
+          fi
+
+          echo "----- expo binary -----"
+          ls -l node_modules/.bin/ | grep -i expo || echo "node_modules/.bin mein expo nahi mila"
+
+          echo "----- expo --version (direct binary) -----"
+          if [ -x node_modules/.bin/expo ]; then
+            ./node_modules/.bin/expo --version || echo "direct binary --version fail hua"
+          else
+            echo "node_modules/.bin/expo executable nahi hai"
+          fi
+          echo "::endgroup::"
+
+      - name: Clean android folder
+        run: |
+          echo "::group::Clean android folder"
+          set -x
+          if [ -d android ]; then
+            echo "android/ maujood tha - hata rahe hain taake prebuild skip na ho."
+            rm -rf android
+          else
+            echo "android/ pehle se nahi tha."
+          fi
+          ls -la | head -40
+          echo "::endgroup::"
+
+      - name: Generate native Android project
+        run: |
+          set -x
+          set +e
+
+          try_prebuild() {
+            local label="$1"; shift
+            echo "::group::prebuild try -> $label"
+            echo "CMD: $*"
+            "$@" 2>&1 | tee "/tmp/prebuild_${label}.log"
+            local rc=${PIPESTATUS[0]}
+            echo "exit code: $rc"
+            echo "::endgroup::"
+            return $rc
+          }
+
+          # Config error = retry se kuch nahi hoga. Foran ruk jao.
+          is_config_error() {
+            grep -qE '\[android\.dangerous\]|ConfigError|is not allowed|must be a boolean|Invalid config|withAndroidManifest' "$1" 2>/dev/null
+          }
+
+          RC=1
+
+          if [ -x node_modules/.bin/expo ]; then
+            try_prebuild direct ./node_modules/.bin/expo prebuild --platform android --clean
+            RC=$?
+          fi
+
+          # Agar config error hai to 4 bekar retry mat karo
+          if [ $RC -ne 0 ] && is_config_error /tmp/prebuild_direct.log; then
+            echo "::warning::Config error mila - retry se faida nahi. android.dangerous poora hata kar ek dafa aur koshish."
+            echo "::group::android.dangerous hata rahe hain (aakhri koshish)"
+            # NOTE: heredoc yahan kaam nahi karta (if-block ke andar indent hone se
+            # terminator pehchana nahi jata). Isliye node -e use kar rahe hain.
+            node -e 'const fs=require("fs");if(!fs.existsSync("app.json")){console.log("app.json nahi hai");process.exit(0);}const cfg=JSON.parse(fs.readFileSync("app.json","utf8"));const expo=cfg.expo||cfg;if(expo.android&&expo.android.dangerous){delete expo.android.dangerous;fs.writeFileSync("app.json",JSON.stringify(cfg,null,2)+"\n");console.log("android.dangerous poora hata diya.");}else{console.log("android.dangerous pehle se nahi hai.");}'
+            echo "::endgroup::"
+            rm -rf android
+            try_prebuild nodangerous ./node_modules/.bin/expo prebuild --platform android --clean
+            RC=$?
+          fi
+
+          if [ $RC -ne 0 ] && [ -f node_modules/expo/bin/cli ]; then
+            try_prebuild nodecli node node_modules/expo/bin/cli prebuild --platform android --clean
+            RC=$?
+          fi
+
+          if [ $RC -ne 0 ]; then
+            try_prebuild npxyes npx --yes expo@latest prebuild --platform android --clean
+            RC=$?
+          fi
+
+          if [ $RC -ne 0 ]; then
+            echo "::group::global expo install"
+            npm install -g expo --no-audit --no-fund || true
+            echo "::endgroup::"
+            try_prebuild global expo prebuild --platform android --clean
+            RC=$?
+          fi
+
+          if [ $RC -ne 0 ]; then
+            try_prebuild npxlocal npx expo prebuild --platform android --clean
+            RC=$?
+          fi
+
+          # AAKHRI KOSHISH: config plugins hata kar.
+          # Plugin error prebuild ki sab se aam wajah hai (withAndroidManifest /
+          # PluginError). android.dangerous hata dene ke baad bhi fail ho to
+          # plugins hi bache hue hain.
+          if [ $RC -ne 0 ]; then
+            echo "::group::plugins hata kar aakhri koshish"
+            node -e 'const fs=require("fs");if(!fs.existsSync("app.json")){console.log("app.json nahi hai - skip");process.exit(0);}const c=JSON.parse(fs.readFileSync("app.json","utf8"));const e=c.expo||c;if(e.plugins){console.log("plugins jo hata rahe hain: "+JSON.stringify(e.plugins));delete e.plugins;fs.writeFileSync("app.json",JSON.stringify(c,null,2)+"\n");}else{console.log("plugins pehle se nahi hain.");}'
+            echo "::endgroup::"
+            rm -rf android
+            try_prebuild noplugins ./node_modules/.bin/expo prebuild --platform android --clean
+            RC=$?
+          fi
+
+          if [ $RC -ne 0 ]; then
+            # TARTEEB AHEM HAI: log ka bottom phone par khulte hi dikhta
+            # hai. Pichli dafa ASAL ERROR LINES upar thi aur app.json ka
+            # lamba print usay screen se bahar dhakel deta tha. Is liye
+            # ab context PEHLE, aur asal error lines SAB SE AAKHIR mein.
+            echo "########## app.json (jo prebuild ko mila) ##########"
+            cat app.json || true
+            echo "########## app.json KHATAM ##########"
+            echo "########## package.json dependencies ##########"
+            node -e 'const p=require("./package.json");console.log(JSON.stringify({dependencies:p.dependencies,devDependencies:p.devDependencies},null,2))' || true
+            echo "########## package.json KHATAM ##########"
+
+            echo "########## ASAL ERROR LINES (har koshish se) ##########"
+            for f in /tmp/prebuild_*.log; do
+              echo "===== $f ====="
+              grep -inE 'error|✖|failed|Invalid|not allowed|must be|PluginError|withAndroidManifest|Cannot find|ENOENT|not a valid|Unrecognized|unknown|deprecated' "$f" | tail -25 || true
+            done
+            echo "########## ASAL ERROR LINES KHATAM ##########"
+
+            echo "########## AAKHRI KOSHISH KA POORA TAIL ##########"
+            tail -40 /tmp/prebuild_noplugins.log 2>/dev/null || tail -40 /tmp/prebuild_direct.log 2>/dev/null || true
+            echo "########## TAIL KHATAM ##########"
+
+            # Aakhri error line ko ::error:: mein bhejo - GitHub isay
+            # log ke sab se upar annotation ki tarah dikhata hai.
+            LAST_ERR=$(grep -ihE 'error|✖|failed|invalid|not allowed|must be' /tmp/prebuild_*.log 2>/dev/null | grep -v '^[[:space:]]*$' | tail -1 | cut -c1-220)
+            if [ -z "$LAST_ERR" ]; then LAST_ERR="(koi error line nahi mili - neeche tail dekhein)"; fi
+            echo "::error::Prebuild fail. Aakhri error line: $LAST_ERR"
+            exit 1
+          fi
+
+          echo "::group::android folder result"
+          ls -l android || { echo "::error::android folder nahi bana!"; exit 1; }
+          echo "::endgroup::"
+
+      - name: Build APK
+        run: |
+          set -x
+          set +e
+
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+            for d in /usr/local/lib/android/sdk "$HOME/Android/Sdk" /opt/android-sdk "$HOME/android-sdk"; do
+              if [ -d "$d" ]; then SDK="$d"; break; fi
+            done
+          fi
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+            echo "::error::Android SDK kahin nahi mila - Gradle nahi chal sakta."
+            exit 1
+          fi
+
+          echo "Gradle ko SDK de rahe hain: $SDK"
+          echo "sdk.dir=$SDK" > android/local.properties
+          cat android/local.properties
+
+          cd android
+          chmod +x gradlew
+
+          echo "::group::assembleRelease"
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          RC=$?
+          echo "assembleRelease exit code: $RC"
+          echo "::endgroup::"
+
+          if [ $RC -ne 0 ]; then
+            echo "::warning::assembleRelease fail hua - ab assembleDebug try kar rahe hain (fallback)."
+            echo "::group::assembleDebug (fallback)"
+            ./gradlew assembleDebug --no-daemon --stacktrace
+            RC2=$?
+            echo "assembleDebug exit code: $RC2"
+            echo "::endgroup::"
+            if [ $RC2 -ne 0 ]; then
+              echo "::error::assembleRelease aur assembleDebug dono fail ho gaye."
+              exit 1
+            fi
+            echo "debug" > /tmp/apk_kind
+          else
+            echo "release" > /tmp/apk_kind
+          fi
+
+          echo "::group::APK files"
+          find app/build/outputs/apk -name "*.apk" -type f -exec ls -lh {} \; || true
+          echo "::endgroup::"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: rooh-voice-chat-apk
+          path: android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "::group::Summary"
+          set -x
+          echo "WORKFLOW VERSION: v14"
+          cat /tmp/apk_kind 2>/dev/null || echo "APK kind maloom nahi"
+          find android/app/build/outputs/apk -name "*.apk" -type f 2>/dev/null || echo "koi APK nahi mila"
+          echo "::endgroup::"
+
+          # Summary hamesha chalta hai aur log ka SAB SE AAKHIR step hota
+          # hai. Is liye asal error line yahan bhi dikhati hai - phone par
+          # log kholte hi yeh sab se pehle nazar aayega (upar scroll ki
+          # zaroorat nahi).
+          if ls /tmp/prebuild_*.log >/dev/null 2>&1 && [ ! -d android/app ]; then
+            echo "########## SUMMARY: ASAL ERROR LINE (sab se aakhir) ##########"
+            grep -ihE 'error|✖|failed|invalid|not allowed|must be|PluginError' /tmp/prebuild_*.log 2>/dev/null | grep -v '^[[:space:]]*$' | tail -12 || true
+            echo "########## SUMMARY KHATAM ##########"
+          fi
