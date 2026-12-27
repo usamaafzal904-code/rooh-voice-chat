@@ -1,7 +1,10 @@
+import { createHash } from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { setGlobalOptions } from 'firebase-functions/v2';
+import { defineSecret } from 'firebase-functions/params';
+import { RtcRole, RtcTokenBuilder } from 'agora-token';
 
 initializeApp();
 setGlobalOptions({ region: 'asia-south1', maxInstances: 10 });
@@ -10,6 +13,8 @@ const db = getFirestore();
 const DAILY_COINS = 9_000_000;
 const VIP3_DAYS = 3;
 const TIME_ZONE = 'Asia/Karachi';
+const agoraAppId = defineSecret('AGORA_APP_ID');
+const agoraAppCertificate = defineSecret('AGORA_APP_CERTIFICATE');
 
 function pakistanDateKey(date: Date): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -31,6 +36,53 @@ function vipLevel(value: unknown): number {
   const match = /^vip([1-7])$/.exec(value);
   return match ? Number(match[1]) : 0;
 }
+
+/**
+ * Authenticated users receive short-lived RTC publisher tokens.
+ * The numeric Agora UID is derived server-side from Firebase Auth UID so a
+ * client cannot choose another user's Agora identity. App Certificate never
+ * leaves Secret Manager. Room IDs are validated before becoming channel names.
+ */
+export const generateAgoraRtcToken = onCall(
+  { secrets: [agoraAppId, agoraAppCertificate] },
+  async (request) => {
+    const firebaseUid = request.auth?.uid;
+    if (!firebaseUid) throw new HttpsError('unauthenticated', 'Please sign in first.');
+
+    const roomId = request.data?.roomId;
+    if (typeof roomId !== 'string' || !/^[A-Za-z0-9_-]{1,48}$/.test(roomId)) {
+      throw new HttpsError('invalid-argument', 'A valid roomId is required.');
+    }
+
+    const appId = agoraAppId.value();
+    const certificate = agoraAppCertificate.value();
+    if (!appId || !certificate) {
+      throw new HttpsError('failed-precondition', 'Agora credentials are not configured on the server.');
+    }
+
+    const channelName = `rooh-${roomId}`;
+    const uid = createHash('sha256').update(firebaseUid).digest().readUInt32BE(0) || 1;
+    const tokenTtlSeconds = 60 * 60;
+    const token = RtcTokenBuilder.buildTokenWithUid(
+      appId,
+      certificate,
+      channelName,
+      uid,
+      RtcRole.PUBLISHER,
+      tokenTtlSeconds,
+      tokenTtlSeconds,
+    );
+    if (!token) throw new HttpsError('internal', 'Agora token generation failed.');
+
+    return {
+      appId,
+      channelName,
+      uid,
+      token,
+      expiresIn: tokenTtlSeconds,
+    };
+  },
+);
 
 /**
  * Idempotent daily reward. The client cannot choose the amount, date, streak,
