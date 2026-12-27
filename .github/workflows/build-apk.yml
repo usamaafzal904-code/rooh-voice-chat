@@ -25,7 +25,7 @@ on:
       - rooh-apk-build
 
 env:
-  EXPO_PUBLIC_API_URL: "https://4100-inn4ijlwulnlknp0ovv2a.e2b.app"
+  EXPO_PUBLIC_API_URL: ""
   EXPO_NO_TELEMETRY: "1"
   CI: "1"
   GRADLE_OPTS: "-Dorg.gradle.daemon=false"

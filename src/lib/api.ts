@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { API_URL } from './config';
+import { getApiUrl } from './server';
 
 const TOKEN_KEY = 'rooh:token';
 
@@ -31,10 +31,11 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
-  if (!API_URL) {
-    throw new ApiError('Backend address set nahi hai (EXPO_PUBLIC_API_URL).', 0);
+  const base = getApiUrl();
+  if (!base) {
+    throw new ApiError('Backend address set nahi hai. Login screen par server address likhein.', 0);
   }
-  const res = await fetch(`${API_URL}${path}`, {
+  const res = await fetch(`${base}${path}`, {
     method: options.method ?? 'GET',
     headers: {
       'Content-Type': 'application/json',

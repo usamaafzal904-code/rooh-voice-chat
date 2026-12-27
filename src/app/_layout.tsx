@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/lib/auth';
+import { loadApiUrl } from '@/lib/server';
 
 const RoohTheme = {
   ...DarkTheme,
@@ -23,6 +24,10 @@ function AuthGate() {
   const { user, loading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
+
+  useEffect(() => {
+    loadApiUrl();
+  }, []);
 
   useEffect(() => {
     if (loading) return;

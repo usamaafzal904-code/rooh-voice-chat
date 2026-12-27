@@ -7,6 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, TextField } from '@/components/ui';
 import { spacing, useColors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
+import { closeSocket } from '@/lib/socket';
+import { getApiUrl, setApiUrl } from '@/lib/server';
 
 export default function LoginScreen() {
   const colors = useColors();
@@ -16,6 +18,8 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [server, setServer] = useState(getApiUrl());
+  const [showServer, setShowServer] = useState(false);
 
   async function submit() {
     if (!email.trim() || !password) {
@@ -25,6 +29,8 @@ export default function LoginScreen() {
     setError(null);
     setBusy(true);
     try {
+      const next = await setApiUrl(server);
+      if (next !== getApiUrl()) closeSocket();
       await signIn(email.trim(), password);
       router.replace('/(tabs)');
     } catch (e: any) {
@@ -67,6 +73,21 @@ export default function LoginScreen() {
               error={error}
             />
             <Button title={busy ? 'Logging in…' : 'Login'} icon="log-in" onPress={submit} disabled={busy} />
+            <Text
+              style={[styles.link, { color: colors.muted }]}
+              onPress={() => setShowServer((v) => !v)}>
+              {showServer ? 'Server address chhupayein' : 'Server address badlein'}
+            </Text>
+            {showServer ? (
+              <TextField
+                label="Server address"
+                value={server}
+                onChangeText={setServer}
+                placeholder="https://rooh-backend.onrender.com"
+                autoCapitalize="none"
+                keyboardType="url"
+              />
+            ) : null}
             <Link href="/auth/register" asChild>
               <Text style={[styles.link, { color: colors.primary }]}>
                 Naya account? Sign up karein

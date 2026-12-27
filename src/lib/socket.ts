@@ -1,6 +1,6 @@
 import { io, type Socket } from 'socket.io-client';
 
-import { API_URL } from './config';
+import { getApiUrl } from './server';
 import { getToken } from './api';
 
 let socket: Socket | null = null;
@@ -13,7 +13,7 @@ export function getSocket(): Socket {
     socket.connect();
     return socket;
   }
-  socket = io(API_URL, {
+  socket = io(getApiUrl(), {
     transports: ['websocket'],
     auth: { token: getToken() },
     reconnection: true,
