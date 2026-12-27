@@ -1,8 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import * as Facebook from 'expo-auth-session/providers/facebook';
-import * as Google from 'expo-auth-session/providers/google';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View,
 } from 'react-native';
@@ -10,14 +8,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, TextField } from '@/components/ui';
 import { radius, spacing, useColors } from '@/constants/theme';
+import { FacebookLoginButton } from '@/components/facebook-login-button';
+import { GoogleLoginButton } from '@/components/google-login-button';
 import {
-  accountFromFacebookToken, accountFromGoogleIdToken, createPhoneAccount, isValidPassword, isValidPhone,
+  createPhoneAccount, isValidPassword, isValidPhone,
   loginWithPhonePassword, normalizePhone, requestPhoneOtp, verifyPhoneOtp, type Account,
 } from '@/lib/auth';
-import {
-  FACEBOOK_APP_ID, GOOGLE_ANDROID_CLIENT_ID, GOOGLE_IOS_CLIENT_ID, GOOGLE_WEB_CLIENT_ID,
-  facebookConfigured, googleConfigured,
-} from '@/lib/config';
+import { facebookConfigured, googleConfigured } from '@/lib/config';
 import { useStore } from '@/lib/store';
 
 type Step = 'landing' | 'phone' | 'otp' | 'password' | 'login-password';
@@ -36,67 +33,6 @@ export default function LoginScreen() {
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
 
-  /* ------------------------------ Google (Gmail) ------------------------------ */
-  const [googleRequest, googleResponse, promptGoogle] = Google.useIdTokenAuthRequest({
-    clientId: GOOGLE_WEB_CLIENT_ID || undefined,
-    webClientId: GOOGLE_WEB_CLIENT_ID || undefined,
-    androidClientId: GOOGLE_ANDROID_CLIENT_ID || undefined,
-    iosClientId: GOOGLE_IOS_CLIENT_ID || undefined,
-    selectAccount: true,
-  });
-
-  useEffect(() => {
-    if (!googleResponse) return;
-    if (googleResponse.type === 'success') {
-      const idToken = googleResponse.params.id_token;
-      if (!idToken) {
-        setError('Google did not return an ID token. Check the OAuth client ID in .env.');
-        return;
-      }
-      setBusy(true);
-      accountFromGoogleIdToken(idToken)
-        .then((res) => {
-          if (!res.ok || !res.account) {
-            setError(res.message);
-            return;
-          }
-          finish(res.account);
-        })
-        .finally(() => setBusy(false));
-    } else if (googleResponse.type === 'error') {
-      setError(googleResponse.error?.description ?? 'Google login was cancelled.');
-    }
-  }, [googleResponse]);
-
-  /* -------------------------------- Facebook -------------------------------- */
-  const [fbRequest, fbResponse, promptFacebook] = Facebook.useAuthRequest({
-    clientId: FACEBOOK_APP_ID || undefined,
-    scopes: ['public_profile', 'email'],
-  });
-
-  useEffect(() => {
-    if (!fbResponse) return;
-    if (fbResponse.type === 'success') {
-      const token = fbResponse.params.access_token ?? fbResponse.authentication?.accessToken;
-      if (!token) {
-        setError('Facebook did not return an access token.');
-        return;
-      }
-      setBusy(true);
-      accountFromFacebookToken(token)
-        .then((res) => {
-          if (!res.ok || !res.account) {
-            setError(res.message);
-            return;
-          }
-          finish(res.account);
-        })
-        .finally(() => setBusy(false));
-    } else if (fbResponse.type === 'error') {
-      setError(fbResponse.error?.description ?? 'Facebook login was cancelled.');
-    }
-  }, [fbResponse]);
-
   function finish(account: Account) {
     setProfile({
       id: account.id,
@@ -111,32 +47,6 @@ export default function LoginScreen() {
       createdAt: account.createdAt,
     });
     router.replace('/(tabs)');
-  }
-
-  function onGoogle() {
-    setError(null);
-    if (!googleConfigured) {
-      setError('Google login is not configured yet. Add EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID (and the Android client ID) in .env, then rebuild. See BUILD_GUIDE.md section 3.');
-      return;
-    }
-    if (!googleRequest) {
-      setError('Google login is still loading. Try again in a moment.');
-      return;
-    }
-    promptGoogle();
-  }
-
-  function onFacebook() {
-    setError(null);
-    if (!facebookConfigured) {
-      setError('Facebook login is not configured yet. Add EXPO_PUBLIC_FACEBOOK_APP_ID in .env, then rebuild. See BUILD_GUIDE.md section 3.');
-      return;
-    }
-    if (!fbRequest) {
-      setError('Facebook login is still loading. Try again in a moment.');
-      return;
-    }
-    promptFacebook();
   }
 
   /* --------------------------------- Phone --------------------------------- */
@@ -227,18 +137,26 @@ export default function LoginScreen() {
 
           {step === 'landing' ? (
             <View style={styles.form}>
-              <Pressable
-                onPress={onGoogle}
-                style={({ pressed }) => [styles.socialBtn, { backgroundColor: colors.primary }, pressed && { opacity: 0.8 }]}>
-                <Ionicons name="logo-google" size={20} color={colors.onPrimary} />
-                <Text style={[styles.socialText, { color: colors.onPrimary }]}>Google Login</Text>
-              </Pressable>
-              <Pressable
-                onPress={onFacebook}
-                style={({ pressed }) => [styles.socialBtn, { backgroundColor: colors.primary }, pressed && { opacity: 0.8 }]}>
-                <Ionicons name="logo-facebook" size={20} color={colors.onPrimary} />
-                <Text style={[styles.socialText, { color: colors.onPrimary }]}>Facebook Login</Text>
-              </Pressable>
+              {googleConfigured ? (
+                <GoogleLoginButton onAccount={finish} onError={(m) => setError(m || null)} />
+              ) : (
+                <Pressable
+                  onPress={() => setError('Google login is not configured yet. Add EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID (and the Android client ID) in .env, then rebuild. See BUILD_GUIDE.md section 3.')}
+                  style={({ pressed }) => [styles.socialBtn, { backgroundColor: colors.primary }, pressed && { opacity: 0.8 }]}>
+                  <Ionicons name="logo-google" size={20} color={colors.onPrimary} />
+                  <Text style={[styles.socialText, { color: colors.onPrimary }]}>Google Login</Text>
+                </Pressable>
+              )}
+              {facebookConfigured ? (
+                <FacebookLoginButton onAccount={finish} onError={(m) => setError(m || null)} />
+              ) : (
+                <Pressable
+                  onPress={() => setError('Facebook login is not configured yet. Add EXPO_PUBLIC_FACEBOOK_APP_ID in .env, then rebuild. See BUILD_GUIDE.md section 3.')}
+                  style={({ pressed }) => [styles.socialBtn, { backgroundColor: colors.primary }, pressed && { opacity: 0.8 }]}>
+                  <Ionicons name="logo-facebook" size={20} color={colors.onPrimary} />
+                  <Text style={[styles.socialText, { color: colors.onPrimary }]}>Facebook Login</Text>
+                </Pressable>
+              )}
               <Pressable
                 onPress={() => { setError(null); setStep('phone'); }}
                 style={({ pressed }) => [styles.socialBtn, { backgroundColor: colors.primary }, pressed && { opacity: 0.8 }]}>
