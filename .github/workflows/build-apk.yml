@@ -63,6 +63,8 @@ jobs:
     needs: detect
     if: needs.detect.outputs.has_token == 'true'
     runs-on: ubuntu-latest
+    env:
+      EXPO_PUBLIC_AGORA_APP_ID: ${{ secrets.AGORA_APP_ID }}
     timeout-minutes: 60
 
     steps:
@@ -72,7 +74,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22.13.1
 
       - name: Show app config
         run: |
@@ -193,6 +195,8 @@ jobs:
     needs: [detect, eas-build]
     if: always() && (needs.detect.outputs.has_token != 'true' || needs.eas-build.result != 'success')
     runs-on: ubuntu-latest
+    env:
+      EXPO_PUBLIC_AGORA_APP_ID: ${{ secrets.AGORA_APP_ID }}
     timeout-minutes: 60
 
     steps:
@@ -202,7 +206,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22.13.1
 
       - name: Ensure lock file exists
         run: |
