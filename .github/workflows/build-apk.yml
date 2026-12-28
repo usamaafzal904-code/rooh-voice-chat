@@ -178,6 +178,24 @@ jobs:
           ls -lh out/
           echo "::endgroup::"
 
+      - name: Print APK signing certificate fingerprints
+        run: |
+          set -e
+          APK="$(find android/app/build/outputs/apk -name '*.apk' -type f | head -n 1)"
+          if [ -z "$APK" ]; then
+            echo "::error::APK file nahi mili; signing certificate check nahi ho saka."
+            exit 1
+          fi
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "$SDK/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner Android SDK build-tools mein nahi mila."
+            exit 1
+          fi
+          echo "APK: $APK"
+          echo "APK signing certificate (SHA-1 / SHA-256):"
+          "$APKSIGNER" verify --print-certs "$APK"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
