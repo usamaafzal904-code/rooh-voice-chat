@@ -1,7 +1,7 @@
 name: Build Android APK
 
 # ============================================================
-# WORKFLOW VERSION: v14
+# WORKFLOW VERSION: v15 - TypeScript typecheck before Android build
 # v14 ka asal fix: "Run workflow" button gayab hone ki sab se bari
 # wajah yeh hoti hai ke workflow file default branch (main/master)
 # par na ho, ya file ka naam .github/workflows/ ke andar ghalat ho.
@@ -45,7 +45,7 @@ jobs:
         run: |
           echo "::group::WORKFLOW VERSION v14 - detect"
           set -x
-          echo "WORKFLOW VERSION: v14"
+          echo "WORKFLOW VERSION: v15"
           if [ -n "$TOKEN" ]; then
             echo "has_token=true" >> "$GITHUB_OUTPUT"
             echo "EXPO_TOKEN mil gaya -> EAS cloud build chalega."
@@ -449,6 +449,11 @@ jobs:
             echo "node_modules/.bin/expo executable nahi hai"
           fi
           echo "::endgroup::"
+
+      - name: TypeScript validation
+        run: |
+          echo "Running TypeScript typecheck before native Android build"
+          npx tsc --noEmit
 
       - name: Clean android folder
         run: |
