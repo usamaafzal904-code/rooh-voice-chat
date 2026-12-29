@@ -53,6 +53,7 @@ export function GoogleLoginButton({
           }
           onAccount(res.account);
         })
+        .catch((error) => onError(error instanceof Error ? error.message : String(error)))
         .finally(() => setBusy(false));
     } else if (response.type === 'error') {
       onError(response.error?.description ?? 'Google login was cancelled.');
