@@ -59,14 +59,14 @@ export type VipTier = {
 };
 
 export const VIP_TIERS: VipTier[] = [
-  { level: 1, name: 'VIP 1', usd: 4.99, dailyCoins: 270_000, bonusPct: 2, perks: ['VIP badge', 'Gold chat bubble'] },
-  { level: 2, name: 'VIP 2', usd: 9.99, dailyCoins: 540_000, bonusPct: 4, perks: ['VIP badge', 'Room cover frame'] },
-  { level: 3, name: 'VIP 3', usd: 19.99, dailyCoins: 900_000, bonusPct: 6, perks: ['Special gift floating screen'] },
-  { level: 4, name: 'VIP 4', usd: 49.99, dailyCoins: 1_800_000, bonusPct: 8, perks: ['Regional floating screen'] },
-  { level: 5, name: 'VIP 5', usd: 99.99, dailyCoins: 3_600_000, bonusPct: 10, perks: ['Exclusive entrance effect'] },
-  { level: 6, name: 'VIP 6', usd: 199.99, dailyCoins: 7_200_000, bonusPct: 12, perks: ['Exclusive avatar frame'] },
-  { level: 7, name: 'VIP 7', usd: 499.99, dailyCoins: 18_000_000, bonusPct: 15, perks: ['Rare car entrance'] },
-  { level: 8, name: 'VIP 8', usd: 999.99, dailyCoins: 36_000_000, bonusPct: 20, perks: ['All VIP privileges', 'Noble identity'] },
+  { level: 1, name: 'VIP 1', usd: 15, dailyCoins: 9_000, bonusPct: 0, perks: ['VIP badge', 'Basic noble profile identity', 'VIP 1 sign-in reward'] },
+  { level: 2, name: 'VIP 2', usd: 50, dailyCoins: 18_000, bonusPct: 5, perks: ['VIP 2 badge', 'Profile decoration', '5% experience acceleration'] },
+  { level: 3, name: 'VIP 3', usd: 99.99, dailyCoins: 30_000, bonusPct: 10, perks: ['VIP 3 noble identity', 'Special profile effects', '10% experience acceleration'] },
+  { level: 4, name: 'VIP 4', usd: 300, dailyCoins: 90_000, bonusPct: 10, perks: ['VIP 4 badge', 'Experience Card-4 privilege', '10% experience acceleration'] },
+  { level: 5, name: 'VIP 5', usd: 700, dailyCoins: 1_566_000, bonusPct: 15, perks: ['VIP 5 noble identity', 'Exclusive entrance and profile effects', '15% experience acceleration'] },
+  { level: 6, name: 'VIP 6', usd: 1_500, dailyCoins: 3_375_000, bonusPct: 15, perks: ['VIP 6 badge', 'Premium profile frame', '15% experience acceleration'] },
+  { level: 7, name: 'VIP 7', usd: 3_000, dailyCoins: 6_750_000, bonusPct: 20, perks: ['VIP 7 noble identity', 'Elite entrance effect', '20% experience acceleration'] },
+  { level: 8, name: 'VIP 8', usd: 5_000, dailyCoins: 10_800_000, bonusPct: 20, perks: ['VIP 8 noble identity', 'Top-tier profile and entrance effects', '20% experience acceleration'] },
 ];
 
 /** Offline coin agents — the user pays an agent and the agent gives a redeem code. */
