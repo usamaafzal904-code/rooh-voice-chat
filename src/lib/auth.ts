@@ -1,6 +1,8 @@
 import * as Crypto from 'expo-crypto';
 
 import { API_URL, hasBackend } from '@/lib/config';
+import { auth } from '@/lib/firebase';
+import { GoogleAuthProvider, signInWithCredential } from 'firebase/auth';
 import { readJSON, writeJSON } from '@/lib/storage';
 
 /**
@@ -195,24 +197,35 @@ export function decodeJwtPayload(token: string): Record<string, unknown> | null 
   }
 }
 
-/** Creates (or returns) the account for a Google ID token. */
+/** Verify Google's ID token with Firebase Auth before creating a local profile. */
 export async function accountFromGoogleIdToken(idToken: string): Promise<{ ok: boolean; account?: Account; message: string }> {
-  const payload = decodeJwtPayload(idToken);
-  const email = typeof payload?.email === 'string' ? payload.email : '';
-  if (!email) return { ok: false, message: 'Google did not return an email address.' };
-  const existing = await findAccountByEmail(email);
-  if (existing) return { ok: true, account: existing, message: 'Welcome back.' };
-  const name = typeof payload?.name === 'string' && payload.name.trim()
-    ? payload.name.trim()
-    : email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-  const account: Account = {
-    id: newId(),
-    method: 'google',
-    email,
-    name,
-    createdAt: new Date().toISOString(),
-  };
-  return { ok: true, account: await saveAccount(account), message: 'ID created.' };
+  if (!auth) {
+    return { ok: false, message: 'Firebase Authentication is not configured in this build. Add the Firebase web app settings to the build environment and enable Google sign-in in Firebase Console.' };
+  }
+  try {
+    const credential = GoogleAuthProvider.credential(idToken);
+    const result = await signInWithCredential(auth, credential);
+    const user = result.user;
+    const email = user.email?.trim().toLowerCase() ?? '';
+    if (!email || !user.emailVerified) {
+      return { ok: false, message: 'Google account email is missing or not verified. Verify the Gmail address and try again.' };
+    }
+    const existing = await findAccountByEmail(email);
+    const account: Account = {
+      id: user.uid,
+      method: 'google',
+      email,
+      name: user.displayName?.trim() || email.split('@')[0],
+      createdAt: existing?.createdAt || user.metadata.creationTime || new Date().toISOString(),
+    };
+    return { ok: true, account: await saveAccount(account), message: existing ? 'Welcome back.' : 'Verified account created.' };
+  } catch (error) {
+    const code = (error as { code?: string })?.code ?? '';
+    const detail = error instanceof Error ? error.message : String(error);
+    if (code === 'auth/operation-not-allowed') return { ok: false, message: 'Google sign-in is disabled in Firebase Console. Enable Authentication → Sign-in method → Google.' };
+    if (code === 'auth/invalid-credential') return { ok: false, message: 'Firebase rejected the Google credential. Check the Android/Web OAuth client IDs and SHA-1/SHA-256 fingerprints.' };
+    return { ok: false, message: `Firebase Google sign-in failed (${code || 'unknown'}): ${detail}` };
+  }
 }
 
 /* -------------------------------- Facebook -------------------------------- */
