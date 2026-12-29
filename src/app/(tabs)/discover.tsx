@@ -9,7 +9,9 @@ import { useStore } from '@/lib/store';
 
 const SHORTCUTS = [
   { icon: 'diamond-outline', label: 'VIP Noble', route: '/vip' },
-  { icon: 'gift-outline', label: 'Gift Shop', route: '/wallet' },
+  { icon: 'gift-outline', label: 'Rooh Store', route: '/store' },
+  { icon: 'heart-outline', label: 'CP', route: '/cp' },
+  { icon: 'people-outline', label: 'Family', route: '/family' },
   { icon: 'people-outline', label: 'Invite & Earn', route: '/invite' },
   { icon: 'storefront-outline', label: 'Coins Agent', route: '/agents' },
 ] as const;
