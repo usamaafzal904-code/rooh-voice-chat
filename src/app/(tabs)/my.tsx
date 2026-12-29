@@ -13,6 +13,9 @@ import { isVipActive, useStore } from '@/lib/store';
 const MENU = [
   { icon: 'wallet-outline', label: 'Wallet', route: '/wallet' },
   { icon: 'diamond-outline', label: 'VIP Noble', route: '/vip' },
+  { icon: 'storefront-outline', label: 'Rooh Store & Frames', route: '/store' },
+  { icon: 'heart-outline', label: 'CP Partnership', route: '/cp' },
+  { icon: 'people-circle-outline', label: 'Create Family', route: '/family' },
   { icon: 'people-outline', label: 'Invite & Earn', route: '/invite' },
   { icon: 'storefront-outline', label: 'Rooh Coins Agent', route: '/agents' },
   { icon: 'create-outline', label: 'Edit Profile', route: '/profile' },
