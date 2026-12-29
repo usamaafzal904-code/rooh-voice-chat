@@ -1,5 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Screen } from '@/components/screen';
@@ -20,6 +21,12 @@ export default function ProfileScreen() {
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [cpUid, setCpUid] = useState('');
+  const [equipped, setEquipped] = useState<Record<string, string>>({});
+  useEffect(() => {
+    AsyncStorage.getItem('rooh_cp_demo_v2').then((v) => { if (v) setCpUid(JSON.parse(v).uid || ''); }).catch(() => {});
+    AsyncStorage.getItem('rooh_store_demo_v2').then((v) => { if (v) setEquipped(JSON.parse(v).equipped || {}); }).catch(() => {});
+  }, []);
 
   async function pickPhoto() {
     setErr(null);
@@ -85,6 +92,13 @@ export default function ProfileScreen() {
         </Text>
       </Card>
 
+      <Card>
+        <Text style={{ color: colors.gold, fontSize: 17, fontWeight: '900' }}>VIP {profile.vipLevel || 0} · WEALTH LV.{profile.wealthLevel}</Text>
+        <Text style={{ color: colors.text, fontWeight: '800', marginTop: 6 }}>{name || 'Your profile card'}</Text>
+        <Text style={{ color: colors.muted, fontSize: 12 }}>Unique ID: {profile.id}</Text>
+        {cpUid ? <Text style={{ color: colors.gold, fontWeight: '800', marginTop: 6 }}>💞 CP PARTNER · {cpUid}</Text> : null}
+        <Text style={{ color: colors.muted, fontSize: 12, marginTop: 6 }}>Frame: {equipped.Frames || 'Default'} · Profile card: {equipped['Profile Cards'] || 'Default'} · Entry: {equipped['Entry Effects'] || 'Default'}</Text>
+      </Card>
       <TextField label="Name" value={name} onChangeText={setName} error={err} />
       <TextField label="Bio" value={bio} onChangeText={setBio} multiline />
       <Button title="Save profile" icon="checkmark-outline" onPress={save} />
